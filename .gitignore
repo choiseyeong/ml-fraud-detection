@@ -229,6 +229,9 @@ processed/
 *.zip
 *.tar.gz
 
+# 예외: results/의 CSV는 팀 공유용으로 유지 (실험 로그, 성능 비교표)
+!results/*.csv
+
 # 큰 모델 파일
 results/*.pkl
 results/*.joblib
@@ -248,3 +251,5 @@ temp/
 .DS_Store
 Thumbs.db
 desktop.ini
+
+docs/
