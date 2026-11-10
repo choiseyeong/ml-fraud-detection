@@ -218,3 +218,33 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# ===== 프로젝트 커스텀 =====
+
+# 데이터 (원본, 전처리 결과 — 너무 크고 라이선스 문제 가능)
+data/
+processed/
+*.csv
+*.parquet
+*.zip
+*.tar.gz
+
+# 큰 모델 파일
+results/*.pkl
+results/*.joblib
+*.h5
+*.ckpt
+
+# 민감 정보
+*.key
+secrets.*
+
+# 임시/스크래치
+scratchpad/
+tmp/
+temp/
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
