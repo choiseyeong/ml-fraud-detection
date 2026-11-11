@@ -1,61 +1,349 @@
 """
-STEP 1: 쉬운 피처 분석 — 질문 ①
+STEP 1: 쉬운 피처 분석 — 질문 ① (담당: B)
 
-담당: A
+이상거래를 쉽게 가르는 피처는 무엇이고, 빼면 성능이 얼마나 달라지는지 확인한다.
+  m1: 피처 하나씩의 구분 능력 순위    m2: 단순 if 규칙 (depth 1·2)
+  m3: 얕은 결정 트리 (DT_shallow)     m4: 기준 모델 4개 (LR, DT_shallow, RF, LGBM)
+  ablation: 상위 피처 빼기            m5: 쉬운 피처 제외 + RF, LGBM
 
-연구 질문:
-    이상거래를 쉽게 가르는 피처는 무엇이고,
-    이를 제거하면 성능이 얼마나 달라지는가?
-
-실험 모델:
-    M1: 거래금액만 (단일 변수 예측력)
-    M2: 거래금액 기반 단순 if 규칙
-    M3: 전체 피처 + 얕은 결정 트리 (depth=3)
-    M4: 전체 피처 + Random Forest / LightGBM
-    M5: 쉬운 피처 제거 + Random Forest / LightGBM
-
-실행:
-    python code/step1_shortcut.py
-
-산출물:
-    results/step1_shortcut_scores.csv  모델별 점수 비교
-    results/step1_feature_importance.png
+입력·모델은 A와 동일: step2_split.prepare_features, common.get_baseline_models, load_split
+실행: python code/step1_shortcut.py --kind both --split official   (옵션은 --help)
+결과: results/step1_*
 """
-from pathlib import Path
+from __future__ import annotations
+
+import argparse
+import time
+
+import numpy as np
 import pandas as pd
-from common import evaluate, log_experiment, SEED
+from sklearn.base import clone
+from sklearn.metrics import average_precision_score, roc_auc_score
+from sklearn.tree import DecisionTreeClassifier, export_text
+
+from common import (PROCESSED_DIR, RESULTS_DIR, evaluate, get_baseline_models,
+                    load_split, log_experiment)
+from step2_split import (CARD_CATEGORICAL, CARD_NUMERIC, TRANSFER_CATEGORICAL,
+                         TRANSFER_NUMERIC, prepare_features)
+
+WHO = "B"
+FEATURE_SET = "all_v1"                       # A의 step2_split.py와 같은 피처 세트 이름
+STAGES = ["m1", "m2", "m3", "m4", "ablation", "m5"]
+MODEL_ORDER = ["LR", "DT_shallow", "RF", "LGBM"]
+SEED_DEPENDENT = {"DT_shallow", "RF", "LGBM"}
+SPEC = {
+    "card": ("승인일자", CARD_NUMERIC, CARD_CATEGORICAL),
+    "transfer": ("거래일자", TRANSFER_NUMERIC, TRANSFER_CATEGORICAL),
+}
 
 
-def run_m1_amount_only():
-    """M1: 거래금액만으로 예측."""
-    # TODO: 구현
-    pass
+# ---------------------------------------------------------------------------
+# 데이터
+# ---------------------------------------------------------------------------
+def base_table(df: pd.DataFrame, kind: str):
+    """A의 prepare_features와 같은 원본 열 단위 표 (M1·M2 규칙 분석용, 인코딩 전 값)."""
+    date_col, num_cols, cat_cols = SPEC[kind]
+    base = pd.DataFrame(index=df.index)
+    for c in num_cols:
+        base[c] = pd.to_numeric(df[c], errors="coerce")
+    base["month"] = df[date_col].dt.month.astype(float)
+    base["day_of_week"] = df[date_col].dt.dayofweek.astype(float)
+    for c in cat_cols:
+        base[c] = df[c].fillna("UNK").astype(str)
+    return base, num_cols + ["month", "day_of_week"], list(cat_cols)
 
 
-def run_m2_simple_rule():
-    """M2: 거래금액 임곗값 기반 if 규칙."""
-    # TODO: 구현
-    pass
+def column_groups(feature_names, num_names, cat_cols):
+    """원-핫 열 → 원래 열 이름. 예: '승인거래코드_01' → '승인거래코드'."""
+    groups = {}
+    for j, name in enumerate(feature_names):
+        if name in num_names:
+            g = name
+        else:
+            g = max((c for c in cat_cols if name.startswith(c + "_")), key=len)
+        groups.setdefault(g, []).append(j)
+    return groups
 
 
-def run_m3_shallow_tree():
-    """M3: 전체 피처 + 얕은 결정 트리."""
-    # TODO: 구현
-    pass
+def stratified_subsample(pos, y, frac, seed):
+    rng = np.random.default_rng(seed)
+    keep = [rng.choice(pos[y[pos] == k], size=max(1, int(round((y[pos] == k).sum() * frac))), replace=False)
+            for k in (0, 1) if (y[pos] == k).any()]
+    return np.sort(np.concatenate(keep))
 
 
-def run_m4_full_model():
-    """M4: 전체 피처 + Random Forest."""
-    # TODO: 구현
-    pass
+# ---------------------------------------------------------------------------
+# 실험 묶음
+# ---------------------------------------------------------------------------
+class Step1:
+    def __init__(self, kind, args):
+        self.kind, self.args, self.rows = kind, args, []
+        print(f"\n===== {kind} / split={args.split} =====")
+        df = pd.read_parquet(PROCESSED_DIR / f"{kind}_raw.parquet")
+
+        t = time.time()
+        X, y, names = prepare_features(df, kind)                     # A와 같은 입력
+        base, self.num_names, self.cat_cols = base_table(df, kind)
+        self.groups = column_groups(names, self.num_names, self.cat_cols)
+        self.feature_names = names
+        print(f"  피처 준비: 원래 열 {len(self.groups)}개 → 인코딩 후 {X.shape[1]}열 ({time.time() - t:.0f}s)")
+
+        tr = np.asarray(load_split(kind, args.split, "train"))
+        dv = np.asarray(load_split(kind, args.split, "dev"))       # holdout은 열지 않음
+        if args.sample_frac:
+            tr = stratified_subsample(tr, y, args.sample_frac, args.seeds[0])
+            dv = stratified_subsample(dv, y, args.sample_frac, args.seeds[0] + 1)
+            print(f"  [sample] {args.sample_frac:.0%}만 사용 (최종 점수에는 쓰지 말 것)")
+        self.Xtr, self.Xdv, self.ytr, self.ydv = X[tr], X[dv], y[tr], y[dv]
+        self.btr, self.bdv = base.iloc[tr].reset_index(drop=True), base.iloc[dv].reset_index(drop=True)
+        print(f"  학습 {len(tr):,}행 (이상 {self.ytr.mean():.3%}) / 개발 {len(dv):,}행 (이상 {self.ydv.mean():.3%})")
+
+        self.models = get_baseline_models(balanced=args.balanced)
+        self.models.pop("DT_full", None)
+        missing = [m for m in MODEL_ORDER if m not in self.models]
+        if missing:
+            print(f"  [warn] 사용할 수 없는 모델: {missing} (lightgbm 설치 확인)")
+        self.ranking, self.single_ap, self.easy = None, {}, None
+        self.importance, self.base_score = None, {}
+
+    # ---- 기록 ----
+    def record(self, stage, model, features, seed, y_score, n_cols, fit_sec, note=""):
+        m = evaluate(self.ydv, y_score)
+        hp = f"balanced={self.args.balanced}; stage={stage}; seed={seed}; n_cols={n_cols}"
+        log_experiment({"who": WHO, "dataset": self.kind, "split": self.args.split,
+                        "features": features, "model": model, "hyperparams": hp, **m,
+                        "notes": f"step1_shortcut.py {note} elapsed={fit_sec:.1f}s".strip()})
+        self.rows.append({"dataset": self.kind, "split": self.args.split, "stage": stage, "model": model,
+                          "features": features, "note": note, "seed": seed, **m})
+        print(f"  [{stage:8}] {model:<14} {features:<30.30} seed={seed!s:<3} "
+              f"PR-AUC={m['pr_auc']:.4f} ROC={m['roc_auc']:.4f} R@Top1={m['recall_top1']:.3f} ({fit_sec:.0f}s)")
+        return m
+
+    def cols_without(self, removed):
+        return np.sort(np.concatenate([idx for g, idx in self.groups.items() if g not in removed]))
+
+    def fit_score(self, name, removed=(), seed=42):
+        t = time.time()
+        clf = clone(self.models[name])
+        if "random_state" in clf.get_params():
+            clf.set_params(random_state=seed)
+        cols = self.cols_without(set(removed))
+        clf.fit(self.Xtr[:, cols], self.ytr)
+        s = clf.predict_proba(self.Xdv[:, cols])[:, 1]
+        return clf, s, len(cols), time.time() - t
+
+    # ---- M1: 피처 하나씩 ----
+    def single_transform(self, c, n_bins=100, max_unique=255, m=20):
+        """학습셋에서 값(숫자는 분위 구간)별 이상거래 비율을 만들어 점수로 씀. 개발셋 정답은 안 씀."""
+        if c in self.cat_cols:                       # 범주는 구간으로 묶지 않음
+            tr, dv, binned = self.btr[c].to_numpy(), self.bdv[c].to_numpy(), False
+        else:
+            tr = np.nan_to_num(self.btr[c].to_numpy(float), nan=-1e18)
+            dv = np.nan_to_num(self.bdv[c].to_numpy(float), nan=-1e18)
+            binned = len(np.unique(tr)) > max_unique
+            if binned:
+                edges = np.unique(np.quantile(tr, np.linspace(0, 1, n_bins + 1)[1:-1]))
+                tr, dv = np.digitize(tr, edges), np.digitize(dv, edges)
+        prior = self.ytr.mean()
+        g = pd.DataFrame({"k": tr, "y": self.ytr}).groupby("k")["y"].agg(["sum", "count"])
+        table = (g["sum"] + prior * m) / (g["count"] + m)   # 건수가 적은 값은 전체 비율 쪽으로 당김
+        s_tr = pd.Series(tr).map(table).fillna(prior).to_numpy(float)
+        s_dv = pd.Series(dv).map(table).fillna(prior).to_numpy(float)
+        return s_tr, s_dv, table, binned
+
+    def stage_m1(self):
+        rows = []
+        for c in self.groups:
+            _, s_dv, table, binned = self.single_transform(c)
+            rows.append({"feature": c, "pr_auc": average_precision_score(self.ydv, s_dv),
+                         "roc_auc": roc_auc_score(self.ydv, s_dv), "n_values_train": len(table),
+                         "binned": binned, "categorical": c in self.cat_cols})
+        tab = pd.DataFrame(rows).sort_values("pr_auc", ascending=False).reset_index(drop=True)
+        tab.to_csv(RESULTS_DIR / f"step1_single_feature_{self.kind}_{self.args.split}.csv",
+                   index=False, encoding="utf-8-sig")
+        self.ranking = tab["feature"].tolist()
+        self.single_ap = dict(zip(tab["feature"], tab["pr_auc"]))
+        print(f"  피처별 구분 능력 상위 10 (기준선 = 이상거래 비율 {self.ydv.mean():.4f})")
+        print(tab.head(10).to_string(index=False, float_format=lambda v: f"{v:.4f}"))
+        _, s_dv, _, _ = self.single_transform(self.ranking[0])
+        self.record("M1", "single_feature", self.ranking[0], "-", s_dv, 1, 0.0, "학습셋 값별 이상거래 비율")
+
+    def _need_ranking(self):
+        if self.ranking is None:
+            self.stage_m1()
+
+    # ---- M2: 단순 규칙 ----
+    def stage_m2(self):
+        self._need_ranking()
+        top = self.ranking[:2]
+        trans = {c: self.single_transform(c) for c in top}
+        lines = [f"# {self.kind}/{self.args.split} M2 단순 규칙 (입력 = 학습셋 기준 값별 이상거래 비율 '위험도')\n"]
+        for depth, used in [(1, top[:1]), (2, top[:2])]:
+            Ztr = np.column_stack([trans[c][0] for c in used])
+            Zdv = np.column_stack([trans[c][1] for c in used])
+            t = time.time()
+            clf = DecisionTreeClassifier(max_depth=depth, random_state=42).fit(Ztr, self.ytr)
+            self.record("M2", f"rule_depth{depth}", "+".join(used), "-",
+                        clf.predict_proba(Zdv)[:, 1], len(used), time.time() - t)
+            lines.append(f"## depth {depth}: {used}")
+            lines.append(export_text(clf, feature_names=[f"{c}_위험도" for c in used], decimals=4))
+            thr = clf.tree_.threshold[0]
+            if depth == 1 and thr != -2:
+                c = used[0]
+                _, _, table, binned = trans[c]
+                if not binned:
+                    vals = ["결측" if k == -1e18 else k for k in table[table > thr].index]
+                    lines.append(f"→ 규칙: {c} ∈ {vals[:30]}{' …' if len(vals) > 30 else ''} 이면 이상거래\n")
+                else:
+                    raw = self.btr[c][trans[c][0] > thr]
+                    lines.append(f"→ 규칙: 위험 쪽 {len(raw):,}행의 {c} 값 범위 {raw.min():,.0f} ~ {raw.max():,.0f} "
+                                 f"(구간이 여러 개면 범위 안에 정상 구간도 섞일 수 있음)\n")
+        (RESULTS_DIR / f"step1_rules_{self.kind}_{self.args.split}.txt").write_text("\n".join(lines), encoding="utf-8")
+
+    # ---- M3: 얕은 트리 (A의 DT_shallow) ----
+    def stage_m3(self):
+        clf, s, n, sec = self.fit_score("DT_shallow", seed=42)
+        self.record("M3", "DT_shallow", FEATURE_SET, "-", s, n, sec, "규칙 확인용")
+        text = export_text(clf, feature_names=self.feature_names, decimals=4)
+        with open(RESULTS_DIR / f"step1_rules_{self.kind}_{self.args.split}.txt", "a", encoding="utf-8") as f:
+            f.write(f"\n## M3 DT_shallow (depth 3), 전체 피처 (수치는 표준화된 값)\n{text}")
+
+    # ---- M4: 기준 모델 4개 (A와 동일) ----
+    def stage_m4(self):
+        for name in [m for m in MODEL_ORDER if m in self.models]:
+            seeds = self.args.seeds if name in SEED_DEPENDENT else ["-"]
+            for seed in seeds:
+                clf, s, n, sec = self.fit_score(name, seed=42 if seed == "-" else seed)
+                m = self.record("M4", name, FEATURE_SET, seed, s, n, sec)
+                self.base_score[(name, seed)] = m["pr_auc"]
+                if name == "RF" and self.importance is None:
+                    imp = clf.feature_importances_
+                    self.importance = pd.Series({g: imp[idx].sum() for g, idx in self.groups.items()})
+
+    # ---- 피처 빼기 ----
+    def stage_ablation(self):
+        self._need_ranking()
+        name, seed = self.args.ablation_model, self.args.seeds[0]
+        if (name, seed) not in self.base_score:
+            _, s, n, sec = self.fit_score(name, seed=seed)
+            self.base_score[(name, seed)] = self.record("M4", name, FEATURE_SET, seed, s, n, sec)["pr_auc"]
+        base = self.base_score[(name, seed)]
+        top = self.ranking[:min(self.args.topk, len(self.groups) - 1)]    # 피처가 하나는 남도록
+        rows = []
+        for mode in ["drop_one", "cumulative"]:
+            for i, c in enumerate(top):
+                removed = [c] if mode == "drop_one" else top[:i + 1]
+                _, s, n, sec = self.fit_score(name, removed, seed)
+                m = self.record("ablation", name, "-" + "+".join(removed), seed, s, n, sec, mode)
+                rows.append({"mode": mode, "removed": "+".join(removed), "pr_auc": m["pr_auc"],
+                             "delta_vs_all": m["pr_auc"] - base})
+        tab = pd.DataFrame(rows)
+        tab.to_csv(RESULTS_DIR / f"step1_ablation_{self.kind}_{self.args.split}.csv", index=False, encoding="utf-8-sig")
+        print(tab.to_string(index=False, float_format=lambda v: f"{v:+.4f}"))
+
+        if self.args.easy:
+            self.easy, reason = [c for c in self.args.easy if c in self.groups], "--easy 로 직접 지정"
+        else:
+            drop_one = tab[tab["mode"] == "drop_one"].set_index("removed")["delta_vs_all"]
+            self.easy = [c for c in self.ranking
+                         if self.single_ap.get(c, 0) >= self.args.easy_single_ap
+                         or drop_one.get(c, 0) <= -self.args.easy_drop]
+            reason = f"자동: 단독 PR-AUC ≥ {self.args.easy_single_ap} 또는 뺐을 때 PR-AUC 하락 ≥ {self.args.easy_drop}"
+        (RESULTS_DIR / f"step1_easy_features_{self.kind}_{self.args.split}.txt").write_text(
+            f"# {self.kind}/{self.args.split} 쉬운 피처 초안 ({reason})\n" + "\n".join(self.easy) + "\n",
+            encoding="utf-8")
+        print(f"  쉬운 피처 초안: {self.easy}  ({reason})")
+
+    # ---- M5: 쉬운 피처 제외 ----
+    def stage_m5(self):
+        if self.easy is None:
+            if self.args.easy:
+                self.easy = [c for c in self.args.easy if c in self.groups]
+            else:
+                self.stage_ablation()
+        if len(self.easy) >= len(self.groups):
+            print("  [warn] 쉬운 피처를 빼니 남는 피처가 없음 → M5 건너뜀")
+            return
+        for name in [m for m in ("RF", "LGBM") if m in self.models]:
+            for seed in self.args.seeds:
+                _, s, n, sec = self.fit_score(name, self.easy, seed)
+                self.record("M5", name, f"{FEATURE_SET}-easy({len(self.easy)})", seed, s, n, sec, "+".join(self.easy))
+
+    # ---- 그림 ----
+    def plot(self):
+        panels = [p for p in [
+            ("피처 하나만 썼을 때 PR-AUC (M1)", pd.Series(self.single_ap)) if self.single_ap else None,
+            ("RF 불순도 중요도, 원래 열 단위 합 (M4)", self.importance) if self.importance is not None else None,
+        ] if p is not None]
+        if not panels:
+            return
+        import matplotlib
+        matplotlib.use("Agg")
+        import matplotlib.pyplot as plt
+        from matplotlib import font_manager
+        names = {f.name for f in font_manager.fontManager.ttflist}
+        for font in ["Malgun Gothic", "AppleGothic", "NanumGothic", "Noto Sans CJK KR"]:
+            if font in names:
+                plt.rcParams["font.family"] = font
+                break
+        plt.rcParams["axes.unicode_minus"] = False
+        fig, axes = plt.subplots(1, len(panels), figsize=(7 * len(panels), 6), squeeze=False)
+        for ax, (title, s) in zip(axes[0], panels):
+            s = s.sort_values().tail(20)
+            ax.barh(s.index, s.values, color="#4C72B0")
+            ax.set_title(f"{self.kind}/{self.args.split}: {title}")
+        fig.tight_layout()
+        fig.savefig(RESULTS_DIR / f"step1_feature_importance_{self.kind}_{self.args.split}.png", dpi=150)
+        plt.close(fig)
 
 
-def run_m5_without_easy_features():
-    """M5: 쉬운 피처 제거 후 Random Forest."""
-    # TODO: 구현
-    pass
+def summarize(rows):
+    df = pd.DataFrame(rows)
+    df.to_csv(RESULTS_DIR / "step1_shortcut_scores.csv", index=False, encoding="utf-8-sig")
+    metrics = ["pr_auc", "roc_auc", "recall", "precision", "f1", "recall_top1"]
+    g = df.groupby(["dataset", "split", "stage", "model", "features", "note"], sort=False, dropna=False)[metrics]
+    summ = g.mean().round(4).astype(str) + " ± " + g.std().fillna(0).round(4).astype(str)
+    summ["n_seeds"] = g.size()
+    summ = summ.reset_index()
+    summ.to_csv(RESULTS_DIR / "step1_shortcut_summary.csv", index=False, encoding="utf-8-sig")
+    print("\n===== 요약 (평균 ± 표준편차) =====")
+    print(summ.to_string(index=False))
+
+
+def parse_args():
+    ap = argparse.ArgumentParser(description="STEP 1 쉬운 피처 분석 (담당 B)")
+    ap.add_argument("--kind", choices=["card", "transfer", "both"], default="both")
+    ap.add_argument("--split", choices=["official", "customer", "time", "customer_time"], default="official")
+    ap.add_argument("--stages", nargs="+", choices=STAGES, default=STAGES)
+    ap.add_argument("--seeds", nargs="+", type=int, default=[42])
+    ap.add_argument("--balanced", action="store_true",
+                    help="get_baseline_models(balanced=True). 기본은 A의 step2와 같은 False")
+    ap.add_argument("--sample-frac", type=float, default=None, help="빠른 확인용 표본 비율 (예: 0.05)")
+    ap.add_argument("--topk", type=int, default=6, help="피처 빼기에 쓸 M1 상위 피처 수")
+    ap.add_argument("--ablation-model", default="LGBM", choices=MODEL_ORDER)
+    ap.add_argument("--easy", nargs="+", default=None, help="쉬운 피처 직접 지정 (예: --easy 승인거래코드 일시불할부구분코드)")
+    ap.add_argument("--easy-single-ap", type=float, default=0.5)
+    ap.add_argument("--easy-drop", type=float, default=0.01)
+    args = ap.parse_args()
+    if args.sample_frac is not None and not 0 < args.sample_frac <= 1:
+        ap.error("--sample-frac은 0보다 크고 1 이하")
+    return args
+
+
+def main():
+    args = parse_args()
+    RESULTS_DIR.mkdir(parents=True, exist_ok=True)
+    kinds = ["transfer", "card"] if args.kind == "both" else [args.kind]
+    rows = []
+    for kind in kinds:
+        exp = Step1(kind, args)
+        for stage in STAGES:                      # 순서 고정
+            if stage in args.stages:
+                getattr(exp, f"stage_{stage}")()
+        exp.plot()
+        rows += exp.rows
+    summarize(rows)
 
 
 if __name__ == "__main__":
-    # TODO: 모든 모델 실행 및 결과 저장
-    print("step1_shortcut.py: 구현 필요")
+    main()
