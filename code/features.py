@@ -176,8 +176,10 @@ def make_receiver_features(df: pd.DataFrame) -> pd.DataFrame:
 
     # ---------- 3) (receiver, sender) 쌍의 최근 7일 수 ----------
     pt = pair.set_index("time")
-    pr = (pt.groupby(["receiver", "sender"], sort=False)["pn"]
-            .rolling("7D", closed="left").sum())     # groupby 순서 = pair 순서
+    # 키가 2개면 sort=False여도 그룹 순서가 pair 순서와 달라짐 → sort=True로
+    # (pair가 receiver, sender로 정렬돼 있으므로 sort=True 순서 = pair 순서)
+    pr = (pt.groupby(["receiver", "sender"], sort=True)["pn"]
+            .rolling("7D", closed="left").sum())
     pair["pair_n_7D"] = pr.fillna(0).values
 
     d = d.merge(blk.drop(columns=["n", "s", "new_snd", "date"]), on=keys, how="left")
