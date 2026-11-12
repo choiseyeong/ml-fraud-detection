@@ -117,6 +117,41 @@ def make_sender_features(df: pd.DataFrame) -> pd.DataFrame:
 # ============================================================
 # D 담당: 받는 쪽 과거 패턴
 # ============================================================
+def _group_id(df: pd.DataFrame, cols: list) -> np.ndarray:
+    """행 순서대로 cols 값이 바뀔 때마다 1씩 증가하는 그룹 번호 (df는 cols로 정렬돼 있어야 함)."""
+    changed = np.zeros(len(df), dtype=bool)
+    if len(df):
+        changed[0] = True
+    for c in cols:
+        v = df[c].values
+        changed[1:] |= v[1:] != v[:-1]
+    return np.cumsum(changed) - 1
+
+
+def _window_sum(gid: np.ndarray, time: pd.Series, cols: list, window: str = "7D") -> list:
+    """같은 그룹 안에서 [t - window, t) 구간의 합 (현재 시각 제외 = rolling closed='left').
+
+    (그룹 번호, 초 단위 시각)을 정수 key 하나로 합친 뒤, 정렬된 key에서 구간의 시작·끝을
+    np.searchsorted로 찾고 누적합의 차이로 구간 합을 구한다.
+    입력은 (그룹, 시각) 순으로 정렬돼 있어야 한다.
+    """
+    if len(gid) == 0:
+        return [np.zeros(0) for _ in cols]
+    w = pd.Timedelta(window) // pd.Timedelta("1s")
+    t = time.values.astype("datetime64[s]").astype(np.int64)
+    t = t - t.min() + w + 1                     # 모든 t - w > 0 → 이전 그룹 범위로 넘어가지 않음
+    key = gid.astype(np.int64) * (int(t.max()) + 1) + t
+    if np.any(np.diff(key) < 0):
+        raise ValueError("_window_sum: 입력이 (그룹, 시각) 순으로 정렬돼 있지 않음")
+    lo = np.searchsorted(key, key - w, side="left")   # t - w 이상 (포함)
+    hi = np.searchsorted(key, key, side="left")       # t 미만 (현재 시각 제외)
+    out = []
+    for v in cols:
+        cs = np.concatenate([[0], np.cumsum(v, dtype=float)])
+        out.append(cs[hi] - cs[lo])
+    return out
+
+
 def make_receiver_features(df: pd.DataFrame) -> pd.DataFrame:
     """receiver 기준 과거 행동 피처.
 
@@ -167,20 +202,14 @@ def make_receiver_features(df: pd.DataFrame) -> pd.DataFrame:
     blk["date"] = blk["time"].dt.normalize()
     blk["same_day_past"] = blk.groupby(["receiver", "date"], sort=False)["n"].cumsum() - blk["n"]
 
-    bt = blk.set_index("time")
-    r = (bt.groupby("receiver", sort=False)[["n", "s"]]
-           .rolling("7D", closed="left").sum()
-           .reset_index(drop=True))            # groupby 순서 = blk 순서 (receiver로 정렬돼 있음)
-    blk["n_7D"] = r["n"].fillna(0).values
-    blk["s_7D"] = r["s"].fillna(0).values
+    n_7d, s_7d = _window_sum(_group_id(blk, ["receiver"]), blk["time"],
+                             [blk["n"].values, blk["s"].values])
+    blk["n_7D"] = n_7d
+    blk["s_7D"] = s_7d
 
     # ---------- 3) (receiver, sender) 쌍의 최근 7일 수 ----------
-    pt = pair.set_index("time")
-    # 키가 2개면 sort=False여도 그룹 순서가 pair 순서와 달라짐 → sort=True로
-    # (pair가 receiver, sender로 정렬돼 있으므로 sort=True 순서 = pair 순서)
-    pr = (pt.groupby(["receiver", "sender"], sort=True)["pn"]
-            .rolling("7D", closed="left").sum())
-    pair["pair_n_7D"] = pr.fillna(0).values
+    (pair["pair_n_7D"],) = _window_sum(_group_id(pair, ["receiver", "sender"]), pair["time"],
+                                       [pair["pn"].values])
 
     d = d.merge(blk.drop(columns=["n", "s", "new_snd", "date"]), on=keys, how="left")
     d = d.merge(pair[["receiver", "sender", "time", "order", "pair_past_n", "pair_n_7D"]],
