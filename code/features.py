@@ -120,11 +120,87 @@ def make_sender_features(df: pd.DataFrame) -> pd.DataFrame:
 def make_receiver_features(df: pd.DataFrame) -> pd.DataFrame:
     """receiver 기준 과거 행동 피처.
 
-    예시 피처:
-        rcv_n_past_received    과거 받은 횟수
-        rcv_n_senders          서로 다른 송금자 수
-        rcv_recent_sum_7d      최근 7일 입금 합계
-        rcv_is_new_sender      처음 받는 송금자 여부
+    피처:
+        rcv_n_past             과거 받은 횟수
+        rcv_n_senders          과거에 보낸 적 있는 서로 다른 송금자 수
+        rcv_is_new_sender      이 송금자에게서 처음 받는지 여부 (0/1)
+        rcv_amount_ratio       과거 평균 수취 금액 대비 현재 금액 비율
+        rcv_time_since_last    직전 수취와의 간격 (시간)
+        rcv_count_same_day     당일 앞선 수취 수
+        rcv_count_7d           최근 7일 수취 수
+        rcv_sum_7d             최근 7일 수취 금액 합계
+        rcv_sender_share_7d    최근 7일 수취 중 이 송금자 비중 (낮을수록 여러 곳에서 받는 중)
+
+    receiver 의미: 카드 = 가맹점, 이체 = 입금계좌, PaySim = nameDest.
+
+    구현: make_sender_features와 같은 블록 방식. (receiver, time, order)가 같은 거래를
+    한 블록으로 묶고 현재 블록을 뺀 누적값을 쓴다 (C·D 규칙 3).
+    7일 window는 현재 time과 같은 시각을 통째로 제외(closed='left').
     """
-    # TODO: D 구현
-    raise NotImplementedError("D: make_receiver_features 구현 필요")
+    d = df[["sender", "receiver", "time", "amount", "order"]].copy()
+    d["amount"] = d["amount"].astype(float)
+    d["_row"] = np.arange(len(d))          # 원래 순서 복원용
+    d = d.sort_values(["receiver", "time", "order"], kind="mergesort")
+    keys = ["receiver", "time", "order"]
+
+    # ---------- 1) (receiver, sender) 쌍: 처음 거래 여부 ----------
+    pair = (d.groupby(["receiver", "sender", "time", "order"], sort=False)
+              .size().rename("pn").reset_index()
+              .sort_values(["receiver", "sender", "time", "order"], kind="mergesort")
+              .reset_index(drop=True))             # 쌍별로 연속 → 아래 rolling 순서와 일치
+    pair["pair_past_n"] = (pair.groupby(["receiver", "sender"], sort=False)["pn"].cumsum()
+                           - pair["pn"])
+    pair["pair_first"] = (pair["pair_past_n"] == 0).astype(int)   # 이 블록에서 처음 등장한 송금자
+
+    # ---------- 2) receiver 블록 단위 누적 통계 ----------
+    blk = (d.groupby(keys, sort=False)
+             .agg(n=("amount", "size"), s=("amount", "sum"))
+             .reset_index())
+    new_snd = pair.groupby(keys, sort=False)["pair_first"].sum().rename("new_snd").reset_index()
+    blk = blk.merge(new_snd, on=keys, how="left")
+
+    g = blk.groupby("receiver", sort=False)
+    for c in ["n", "s", "new_snd"]:
+        blk["past_" + c] = g[c].cumsum() - blk[c]          # 현재 블록 제외 누적
+    blk["prev_time"] = g["time"].shift(1)                  # 직전 블록 시각
+
+    blk["date"] = blk["time"].dt.normalize()
+    blk["same_day_past"] = blk.groupby(["receiver", "date"], sort=False)["n"].cumsum() - blk["n"]
+
+    bt = blk.set_index("time")
+    r = (bt.groupby("receiver", sort=False)[["n", "s"]]
+           .rolling("7D", closed="left").sum()
+           .reset_index(drop=True))            # groupby 순서 = blk 순서 (receiver로 정렬돼 있음)
+    blk["n_7D"] = r["n"].fillna(0).values
+    blk["s_7D"] = r["s"].fillna(0).values
+
+    # ---------- 3) (receiver, sender) 쌍의 최근 7일 수 ----------
+    pt = pair.set_index("time")
+    pr = (pt.groupby(["receiver", "sender"], sort=False)["pn"]
+            .rolling("7D", closed="left").sum())     # groupby 순서 = pair 순서
+    pair["pair_n_7D"] = pr.fillna(0).values
+
+    d = d.merge(blk.drop(columns=["n", "s", "new_snd", "date"]), on=keys, how="left")
+    d = d.merge(pair[["receiver", "sender", "time", "order", "pair_past_n", "pair_n_7D"]],
+                on=["receiver", "sender", "time", "order"], how="left")
+
+    # ---------- 4) 피처 계산 ----------
+    past_n = d["past_n"].astype(float).replace(0, np.nan)
+    n_7d = d["n_7D"].astype(float).replace(0, np.nan)
+
+    out = pd.DataFrame({
+        "rcv_n_past":          d["past_n"].astype(int),
+        "rcv_n_senders":       d["past_new_snd"].astype(int),
+        "rcv_is_new_sender":   (d["pair_past_n"] == 0).astype(int),
+        "rcv_amount_ratio":    d["amount"] / (d["past_s"] / past_n),
+        "rcv_time_since_last": (d["time"] - d["prev_time"]).dt.total_seconds() / 3600,
+        "rcv_count_same_day":  d["same_day_past"].astype(int),
+        "rcv_count_7d":        d["n_7D"].astype(int),
+        "rcv_sum_7d":          d["s_7D"],
+        "rcv_sender_share_7d": d["pair_n_7D"] / n_7d,
+    })
+    out = out.replace([np.inf, -np.inf], np.nan)
+    out["_row"] = d["_row"].values
+    out = out.sort_values("_row").drop(columns="_row")
+    out.index = df.index                                     # 입력과 같은 index
+    return out
