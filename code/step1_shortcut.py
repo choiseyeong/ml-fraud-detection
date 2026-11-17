@@ -18,7 +18,7 @@ import time
 import numpy as np
 import pandas as pd
 from sklearn.base import clone
-from sklearn.metrics import average_precision_score, roc_auc_score
+from sklearn.metrics import average_precision_score, roc_auc_score, roc_curve
 from sklearn.tree import DecisionTreeClassifier, export_text
 
 from common import (PROCESSED_DIR, RESULTS_DIR, evaluate, get_baseline_models,
@@ -31,6 +31,7 @@ FEATURE_SET = "all_v1"                       # A의 step2_split.py와 같은 피
 STAGES = ["m1", "m2", "m3", "m4", "ablation", "m5"]
 MODEL_ORDER = ["LR", "DT_shallow", "RF", "LGBM"]
 SEED_DEPENDENT = {"DT_shallow", "RF", "LGBM"}
+FPR_TARGETS = [(0.001, "recall_fpr0.1"), (0.01, "recall_fpr1")]   # 이상거래 비율과 무관한 보조 지표
 SPEC = {
     "card": ("승인일자", CARD_NUMERIC, CARD_CATEGORICAL),
     "transfer": ("거래일자", TRANSFER_NUMERIC, TRANSFER_CATEGORICAL),
@@ -63,6 +64,12 @@ def column_groups(feature_names, num_names, cat_cols):
             g = max((c for c in cat_cols if name.startswith(c + "_")), key=len)
         groups.setdefault(g, []).append(j)
     return groups
+
+
+def recall_at_fpr(y_true, y_score):
+    """오탐률(정상거래를 이상으로 잘못 고르는 비율)이 목표 이하일 때 잡을 수 있는 최대 재현율."""
+    fpr, tpr, _ = roc_curve(y_true, y_score)
+    return {name: float(tpr[fpr <= t].max()) if (fpr <= t).any() else 0.0 for t, name in FPR_TARGETS}
 
 
 def stratified_subsample(pos, y, frac, seed):
@@ -108,7 +115,7 @@ class Step1:
 
     # ---- 기록 ----
     def record(self, stage, model, features, seed, y_score, n_cols, fit_sec, note=""):
-        m = evaluate(self.ydv, y_score)
+        m = {**evaluate(self.ydv, y_score), **recall_at_fpr(self.ydv, y_score)}
         hp = f"balanced={self.args.balanced}; stage={stage}; seed={seed}; n_cols={n_cols}"
         log_experiment({"who": WHO, "dataset": self.kind, "split": self.args.split,
                         "features": features, "model": model, "hyperparams": hp, **m,
@@ -116,7 +123,7 @@ class Step1:
         self.rows.append({"dataset": self.kind, "split": self.args.split, "stage": stage, "model": model,
                           "features": features, "note": note, "seed": seed, **m})
         print(f"  [{stage:8}] {model:<14} {features:<30.30} seed={seed!s:<3} "
-              f"PR-AUC={m['pr_auc']:.4f} ROC={m['roc_auc']:.4f} R@Top1={m['recall_top1']:.3f} ({fit_sec:.0f}s)")
+              f"PR-AUC={m['pr_auc']:.4f} ROC={m['roc_auc']:.4f} R@FPR1%={m['recall_fpr1']:.3f} ({fit_sec:.0f}s)")
         return m
 
     def cols_without(self, removed):
@@ -210,7 +217,7 @@ class Step1:
 
     # ---- M4: 기준 모델 4개 (A와 동일) ----
     def stage_m4(self):
-        for name in [m for m in MODEL_ORDER if m in self.models]:
+        for name in [m for m in MODEL_ORDER if m in self.models and m in self.args.models]:
             seeds = self.args.seeds if name in SEED_DEPENDENT else ["-"]
             for seed in seeds:
                 clf, s, n, sec = self.fit_score(name, seed=42 if seed == "-" else seed)
@@ -264,7 +271,7 @@ class Step1:
         if len(self.easy) >= len(self.groups):
             print("  [warn] 쉬운 피처를 빼니 남는 피처가 없음 → M5 건너뜀")
             return
-        for name in [m for m in ("RF", "LGBM") if m in self.models]:
+        for name in [m for m in ("RF", "LGBM") if m in self.models and m in self.args.models]:
             for seed in self.args.seeds:
                 _, s, n, sec = self.fit_score(name, self.easy, seed)
                 self.record("M5", name, f"{FEATURE_SET}-easy({len(self.easy)})", seed, s, n, sec, "+".join(self.easy))
@@ -300,7 +307,7 @@ class Step1:
 def summarize(rows):
     df = pd.DataFrame(rows)
     df.to_csv(RESULTS_DIR / "step1_shortcut_scores.csv", index=False, encoding="utf-8-sig")
-    metrics = ["pr_auc", "roc_auc", "recall", "precision", "f1", "recall_top1"]
+    metrics = ["pr_auc", "roc_auc", "recall_fpr0.1", "recall_fpr1", "recall_top1"]
     g = df.groupby(["dataset", "split", "stage", "model", "features", "note"], sort=False, dropna=False)[metrics]
     summ = g.mean().round(4).astype(str) + " ± " + g.std().fillna(0).round(4).astype(str)
     summ["n_seeds"] = g.size()
@@ -320,6 +327,8 @@ def parse_args():
                     help="get_baseline_models(balanced=True). 기본은 A의 step2와 같은 False")
     ap.add_argument("--sample-frac", type=float, default=None, help="빠른 확인용 표본 비율 (예: 0.05)")
     ap.add_argument("--topk", type=int, default=6, help="피처 빼기에 쓸 M1 상위 피처 수")
+    ap.add_argument("--models", nargs="+", choices=MODEL_ORDER, default=MODEL_ORDER,
+                    help="m4·m5에서 돌릴 모델 (예: --models LGBM). 기본은 전부")
     ap.add_argument("--ablation-model", default="LGBM", choices=MODEL_ORDER)
     ap.add_argument("--easy", nargs="+", default=None, help="쉬운 피처 직접 지정 (예: --easy 승인거래코드 일시불할부구분코드)")
     ap.add_argument("--easy-single-ap", type=float, default=0.5)
