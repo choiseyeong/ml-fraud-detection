@@ -32,6 +32,7 @@ from sklearn.model_selection import GroupShuffleSplit, train_test_split
 from sklearn.metrics import (
     average_precision_score, roc_auc_score,
     recall_score, precision_score, f1_score,
+    roc_curve,
 )
 
 
@@ -199,38 +200,72 @@ def recall_at_top_k(y_true, y_pred_proba, top_k_percent: float = 1.0) -> float:
     return float(y_true[top_idx].sum()) / total_fraud
 
 
+def recall_at_fpr(y_true, y_pred_proba, target_fpr: float = 0.01) -> float:
+    """오탐률(FPR)을 target_fpr로 고정했을 때의 재현율(TPR)."""
+    fpr, tpr, _ = roc_curve(y_true, y_pred_proba)
+    idx = np.where(fpr <= target_fpr)[0]
+    if len(idx) == 0:
+        return 0.0
+    return float(tpr[idx[-1]])
+
+
+def threshold_at_fpr(y_true, y_pred_proba, target_fpr: float = 0.01) -> float:
+    """오탐률(FPR)이 target_fpr 이하가 되는 판정 임계값을 반환."""
+    fpr, tpr, thresholds = roc_curve(y_true, y_pred_proba)
+    idx = np.where(fpr <= target_fpr)[0]
+    if len(idx) == 0:
+        return 1.0
+    return float(thresholds[idx[-1]])
+
+
 def evaluate(y_true, y_pred_proba, threshold: float = 0.5) -> dict:
     """주요 평가 지표 계산.
 
     주 지표: PR-AUC (average_precision_score)
-    보조: ROC-AUC, Recall, Precision, F1, Recall@Top-1%
+    보조: ROC-AUC, Recall, Precision, F1, Recall@Top-1%,
+          Recall@FPR1%, Recall@FPR0.1%
     """
     y_true = np.asarray(y_true)
     y_pred_proba = np.asarray(y_pred_proba)
     y_pred = (y_pred_proba >= threshold).astype(int)
     return {
-        "pr_auc":      float(average_precision_score(y_true, y_pred_proba)),
-        "roc_auc":     float(roc_auc_score(y_true, y_pred_proba)),
-        "recall":      float(recall_score(y_true, y_pred, zero_division=0)),
-        "precision":   float(precision_score(y_true, y_pred, zero_division=0)),
-        "f1":          float(f1_score(y_true, y_pred, zero_division=0)),
-        "recall_top1": float(recall_at_top_k(y_true, y_pred_proba, 1.0)),
+        "pr_auc":          float(average_precision_score(y_true, y_pred_proba)),
+        "roc_auc":         float(roc_auc_score(y_true, y_pred_proba)),
+        "recall":          float(recall_score(y_true, y_pred, zero_division=0)),
+        "precision":       float(precision_score(y_true, y_pred, zero_division=0)),
+        "f1":              float(f1_score(y_true, y_pred, zero_division=0)),
+        "recall_top1":     float(recall_at_top_k(y_true, y_pred_proba, 1.0)),
+        "recall@fpr1%":    float(recall_at_fpr(y_true, y_pred_proba, 0.01)),
+        "recall@fpr0.1%":  float(recall_at_fpr(y_true, y_pred_proba, 0.001)),
     }
 
 
 def evaluate_by_fraud_type(y_true, y_pred_proba, fraud_types,
-                           threshold: float = 0.5) -> pd.DataFrame:
+                           threshold: float | str = 0.5) -> pd.DataFrame:
     """이상거래 유형별 Recall 리포트.
 
     fraud_types: 각 행의 이상거래 유형 코드 (정상거래는 NaN이어도 됨)
+    threshold: 판정 임계값.
+        - float: 고정 임계값 (기본 0.5)
+        - "fpr1%": 오탐률 1%가 되는 점수를 자동 계산하여 사용
+        - "fpr0.1%": 오탐률 0.1%가 되는 점수를 자동 계산하여 사용
     """
-    y_pred = (np.asarray(y_pred_proba) >= threshold).astype(int)
+    y_true = np.asarray(y_true)
+    y_pred_proba = np.asarray(y_pred_proba)
+
+    if isinstance(threshold, str):
+        fpr_map = {"fpr1%": 0.01, "fpr0.1%": 0.001}
+        if threshold not in fpr_map:
+            raise ValueError(f"threshold 문자열은 {list(fpr_map)} 중 하나")
+        threshold = threshold_at_fpr(y_true, y_pred_proba, fpr_map[threshold])
+
+    y_pred = (y_pred_proba >= threshold).astype(int)
     df = pd.DataFrame({
-        "y_true": np.asarray(y_true),
+        "y_true": y_true,
         "y_pred": y_pred,
         "type": np.asarray(fraud_types),
     })
-    df = df[df["y_true"] == 1]  # 이상거래만
+    df = df[df["y_true"] == 1]
 
     rows = []
     for t, g in df.groupby("type", dropna=False):
@@ -247,12 +282,64 @@ def evaluate_by_fraud_type(y_true, y_pred_proba, fraud_types,
 
 
 # ============================================================
+# 4-b. 고액 거래 필터 & 구간별 평가
+# ============================================================
+HIGH_AMOUNT_THRESHOLD = 2_000_000
+
+
+def filter_high_amount(df: pd.DataFrame,
+                       amount_col: str = "거래금액",
+                       threshold: int = HIGH_AMOUNT_THRESHOLD) -> pd.DataFrame:
+    """거래금액 기준 고액 거래만 필터링."""
+    return df[df[amount_col] >= threshold]
+
+
+def evaluate_by_amount_bin(y_true, y_pred_proba, amounts,
+                           bins=None, threshold: float = 0.5) -> pd.DataFrame:
+    """거래금액 구간별 성능 평가.
+
+    bins: 구간 경계 리스트 (기본: [0, 50만, 200만, ∞])
+    """
+    if bins is None:
+        bins = [0, 500_000, HIGH_AMOUNT_THRESHOLD, float("inf")]
+
+    y_true = np.asarray(y_true)
+    y_pred_proba = np.asarray(y_pred_proba)
+    amounts = np.asarray(amounts)
+    y_pred = (y_pred_proba >= threshold).astype(int)
+
+    rows = []
+    for i in range(len(bins) - 1):
+        lo, hi = bins[i], bins[i + 1]
+        mask = (amounts >= lo) & (amounts < hi)
+        yt, yp, yprob = y_true[mask], y_pred[mask], y_pred_proba[mask]
+
+        n_fraud = int(yt.sum())
+        label = f"{lo:,.0f}~{hi:,.0f}" if hi != float("inf") else f"{lo:,.0f}~"
+        row = {"구간": label, "건수": int(mask.sum()), "이상거래": n_fraud}
+
+        if n_fraud > 0 and len(yt) > 0:
+            row["recall"] = float(recall_score(yt, yp, zero_division=0))
+            row["precision"] = float(precision_score(yt, yp, zero_division=0))
+            row["pr_auc"] = float(average_precision_score(yt, yprob))
+        else:
+            row["recall"] = 0.0
+            row["precision"] = 0.0
+            row["pr_auc"] = 0.0
+
+        rows.append(row)
+
+    return pd.DataFrame(rows)
+
+
+# ============================================================
 # 5. 실험 로그
 # ============================================================
 EXPERIMENT_LOG_COLUMNS = [
     "timestamp", "who", "dataset", "split", "features",
     "model", "hyperparams",
     "pr_auc", "roc_auc", "recall", "precision", "f1", "recall_top1",
+    "recall@fpr1%", "recall@fpr0.1%",
     "notes",
 ]
 
@@ -313,12 +400,12 @@ def get_baseline_models(balanced: bool = False) -> dict:
     }
 
     # LightGBM은 선택적 (설치 안 돼 있어도 나머지는 작동)
+    # balanced/SMOTE 불필요 — max_delta_step=1 단독이 최적 (실험 02 결론)
     try:
         from lightgbm import LGBMClassifier
-        lgbm_kw = {"class_weight": "balanced"} if balanced else {}
         models["LGBM"] = LGBMClassifier(
-            n_estimators=100, random_state=SEED, n_jobs=-1,
-            verbosity=-1, **lgbm_kw,
+            n_estimators=100, max_delta_step=1,
+            random_state=SEED, n_jobs=-1, verbosity=-1,
         )
     except ImportError:
         pass
