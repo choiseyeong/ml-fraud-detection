@@ -5,6 +5,8 @@ STEP 1: 쉬운 피처 분석 — 질문 ① (담당: B)
   m1: 피처 하나씩의 구분 능력 순위    m2: 단순 if 규칙 (depth 1·2)
   m3: 얕은 결정 트리 (DT_shallow)     m4: 기준 모델 4개 (LR, DT_shallow, RF, LGBM)
   ablation: 상위 피처 빼기            m5: 쉬운 피처 제외 + RF, LGBM
+  m6: 보내는 쪽 이력 피처(C의 make_sender_features) 추가 — 전체+이력 / 쉬운 피처 제외+이력
+      / 쉬운 피처 제외+이력(금액은 상대값만) / 쉬운 피처 제외+이력(금액 파생 이력 제외)
 
 입력·모델은 A와 동일: step2_split.prepare_features, common.get_baseline_models, load_split
 실행: python code/step1_shortcut.py --kind both --split official   (옵션은 --help)
@@ -17,6 +19,7 @@ import time
 
 import numpy as np
 import pandas as pd
+from scipy import sparse
 from sklearn.base import clone
 from sklearn.metrics import average_precision_score, roc_auc_score, roc_curve
 from sklearn.tree import DecisionTreeClassifier, export_text
@@ -28,7 +31,11 @@ from step2_split import (CARD_CATEGORICAL, CARD_NUMERIC, TRANSFER_CATEGORICAL,
 
 WHO = "B"
 FEATURE_SET = "all_v1"                       # A의 step2_split.py와 같은 피처 세트 이름
-STAGES = ["m1", "m2", "m3", "m4", "ablation", "m5"]
+STAGES = ["m1", "m2", "m3", "m4", "ablation", "m5", "m6"]
+# 쉬운 피처(금액)를 뺀 조건에서 금액 정보가 이력 피처로 다시 들어오는지 보기 위한 목록
+AMOUNT_DERIVED = ["snd_amount_ratio", "snd_amount_zscore", "snd_avg_amount_7d", "snd_std_amount_30d"]
+# 금액 파생 중 절대값(이것과 상대값이 함께 있으면 현재 금액을 거의 다시 계산할 수 있음)
+AMOUNT_LEVEL = ["snd_avg_amount_7d", "snd_std_amount_30d"]
 MODEL_ORDER = ["LR", "DT_shallow", "RF", "LGBM"]
 SEED_DEPENDENT = {"DT_shallow", "RF", "LGBM"}
 FPR_TARGETS = [(0.001, "recall_fpr0.1"), (0.01, "recall_fpr1")]   # 이상거래 비율과 무관한 보조 지표
@@ -72,6 +79,29 @@ def recall_at_fpr(y_true, y_score):
     return {name: float(tpr[fpr <= t].max()) if (fpr <= t).any() else 0.0 for t, name in FPR_TARGETS}
 
 
+def load_sender_features(df: pd.DataFrame, kind: str) -> pd.DataFrame:
+    """C의 make_sender_features 결과. 처음 한 번 계산해 processed/에 저장(index 포함)하고 재사용.
+
+    processed/{kind}_common.parquet은 정렬 후 index 없이 저장돼 원본에 다시 붙일 수 없어서,
+    원본(raw)에서 공통 형식을 직접 만들어 계산한다.
+    """
+    cache = PROCESSED_DIR / f"{kind}_snd_features.parquet"
+    if cache.exists():
+        snd = pd.read_parquet(cache)
+        if len(snd) == len(df) and snd.index.equals(df.index):
+            print(f"  이력 피처: 저장본 사용 ({cache.name})")
+            return snd
+    from features import make_sender_features
+    from preprocess import to_common_format
+    t = time.time()
+    snd = make_sender_features(to_common_format(df, kind))
+    if not snd.index.equals(df.index):
+        raise ValueError("make_sender_features 출력 index가 입력과 다릅니다.")
+    snd.to_parquet(cache)
+    print(f"  이력 피처: 새로 계산 후 저장 ({cache.name}, {time.time() - t:.0f}s)")
+    return snd
+
+
 def stratified_subsample(pos, y, frac, seed):
     rng = np.random.default_rng(seed)
     keep = [rng.choice(pos[y[pos] == k], size=max(1, int(round((y[pos] == k).sum() * frac))), replace=False)
@@ -103,6 +133,12 @@ class Step1:
             print(f"  [sample] {args.sample_frac:.0%}만 사용 (최종 점수에는 쓰지 말 것)")
         self.Xtr, self.Xdv, self.ytr, self.ydv = X[tr], X[dv], y[tr], y[dv]
         self.btr, self.bdv = base.iloc[tr].reset_index(drop=True), base.iloc[dv].reset_index(drop=True)
+        self.hist_names = None
+        if "m6" in args.stages:
+            snd = load_sender_features(df, kind)
+            self.hist_names = list(snd.columns)
+            H = snd.to_numpy(np.float32)
+            self.Htr, self.Hdv = H[tr], H[dv]
         print(f"  학습 {len(tr):,}행 (이상 {self.ytr.mean():.3%}) / 개발 {len(dv):,}행 (이상 {self.ydv.mean():.3%})")
 
         self.models = get_baseline_models(balanced=args.balanced)
@@ -111,6 +147,10 @@ class Step1:
         if missing:
             print(f"  [warn] 사용할 수 없는 모델: {missing} (lightgbm 설치 확인)")
         self.ranking, self.single_ap, self.easy = None, {}, None
+        if args.easy:
+            unknown = [c for c in args.easy if c not in self.groups]
+            if unknown:
+                print(f"  [warn] --easy 중 {kind}에 없는 피처는 무시: {unknown}")
         self.importance, self.base_score = None, {}
 
     # ---- 기록 ----
@@ -129,15 +169,24 @@ class Step1:
     def cols_without(self, removed):
         return np.sort(np.concatenate([idx for g, idx in self.groups.items() if g not in removed]))
 
-    def fit_score(self, name, removed=(), seed=42):
+    def fit_score(self, name, removed=(), seed=42, hist=None):
+        """hist: 붙일 이력 피처 이름 목록 (None이면 이력 피처 없음)."""
         t = time.time()
         clf = clone(self.models[name])
         if "random_state" in clf.get_params():
             clf.set_params(random_state=seed)
         cols = self.cols_without(set(removed))
-        clf.fit(self.Xtr[:, cols], self.ytr)
-        s = clf.predict_proba(self.Xdv[:, cols])[:, 1]
-        return clf, s, len(cols), time.time() - t
+        Xtr, Xdv = self.Xtr[:, cols], self.Xdv[:, cols]
+        if hist:
+            idx = [self.hist_names.index(h) for h in hist]
+            Htr, Hdv = self.Htr[:, idx], self.Hdv[:, idx]
+            if name != "LGBM":                       # 이력이 없는 거래(NaN)는 LGBM만 결측으로 직접 처리
+                Htr, Hdv = np.nan_to_num(Htr, nan=-1.0), np.nan_to_num(Hdv, nan=-1.0)
+            Xtr = sparse.hstack([Xtr, sparse.csr_matrix(Htr)], format="csr")
+            Xdv = sparse.hstack([Xdv, sparse.csr_matrix(Hdv)], format="csr")
+        clf.fit(Xtr, self.ytr)
+        s = clf.predict_proba(Xdv)[:, 1]
+        return clf, s, len(cols) + (len(hist) if hist else 0), time.time() - t
 
     # ---- M1: 피처 하나씩 ----
     def single_transform(self, c, n_bins=100, max_unique=255, m=20):
@@ -275,6 +324,28 @@ class Step1:
             for seed in self.args.seeds:
                 _, s, n, sec = self.fit_score(name, self.easy, seed)
                 self.record("M5", name, f"{FEATURE_SET}-easy({len(self.easy)})", seed, s, n, sec, "+".join(self.easy))
+
+    # ---- M6: 보내는 쪽 이력 피처 추가 (STEP 3 비교 조건 B·D 미리 보기) ----
+    def stage_m6(self):
+        easy = self.easy if self.easy is not None else (
+            [c for c in self.args.easy if c in self.groups] if self.args.easy else None)
+        if not easy:
+            print("  [warn] m6에는 --easy로 쉬운 피처 목록이 필요함 → M6 건너뜀")
+            return
+        hist_all = self.hist_names
+        hist_no_amt = [h for h in hist_all if h not in AMOUNT_DERIVED]
+        hist_ratio = [h for h in hist_all if h not in AMOUNT_LEVEL]
+        conditions = [
+            ("B", (), hist_all, f"{FEATURE_SET}+snd"),
+            ("D", easy, hist_all, f"{FEATURE_SET}-easy({len(easy)})+snd"),
+            ("D-ratio", easy, hist_ratio, f"{FEATURE_SET}-easy({len(easy)})+snd(금액은 상대값만)"),
+            ("D-amt", easy, hist_no_amt, f"{FEATURE_SET}-easy({len(easy)})+snd(금액파생제외)"),
+        ]
+        for name in [m for m in ("RF", "LGBM") if m in self.models and m in self.args.models]:
+            for seed in self.args.seeds:
+                for cond, removed, hist, label in conditions:
+                    _, s, n, sec = self.fit_score(name, removed, seed, hist)
+                    self.record("M6", name, label, seed, s, n, sec, f"조건{cond}: " + "+".join(easy))
 
     # ---- 그림 ----
     def plot(self):
