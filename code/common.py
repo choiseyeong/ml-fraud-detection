@@ -9,16 +9,23 @@
        - split_by_customer         sender 단위 (random, non-stratified)
        - split_by_time             시간 cutoff 기준
        - split_by_customer_and_time 둘의 교집합 (가장 보수적)
+    1-b. 튜닝용 GroupKFold (고객 단위 5-fold)
     2. Dev/Holdout 분리 (stratified 50:50)
     3. 분할 인덱스 저장/로드
     4. 평가 지표 (PR-AUC 중심)
     5. 실험 로그 (results/experiment_log.csv)
     6. 기준 모델 (LR, DT, RF, LGBM)
+    7. 튜닝용 공통 모델 (RF, LGBM)
+    7-b. 튜닝 탐색 범위 (RF, LGBM param_dist)
+    7-c. 튜닝 스코어 함수 (고액 구간 PR-AUC)
 
 사용 예:
     from common import (
-        split_by_customer, split_dev_holdout,
-        load_split_idx, evaluate, log_experiment, get_baseline_models,
+        split_by_customer, split_dev_holdout, get_group_kfold,
+        load_split_idx, evaluate, log_experiment,
+        get_tuning_rf, get_tuning_lgbm,
+        TUNING_RF_PARAM_DIST, TUNING_LGBM_PARAM_DIST,
+        tuning_score,
     )
 """
 from __future__ import annotations
@@ -28,10 +35,10 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from sklearn.model_selection import GroupShuffleSplit, train_test_split
+from sklearn.model_selection import GroupKFold, GroupShuffleSplit, train_test_split
 from sklearn.metrics import (
     average_precision_score, roc_auc_score,
-    recall_score, precision_score, f1_score,
+    recall_score, precision_score,
     roc_curve,
 )
 
@@ -133,6 +140,44 @@ def split_by_customer_and_time(df: pd.DataFrame,
 
 
 # ============================================================
+# 1-b. 튜닝용 GroupKFold (고객 단위)
+# ============================================================
+def get_group_kfold(
+    df: pd.DataFrame,
+    customer_col: str = "출금계좌일련번호",
+    n_splits: int = 5,
+) -> list[tuple[np.ndarray, np.ndarray]]:
+    """고객 단위 K-Fold 분할 (튜닝용).
+
+    같은 고객의 거래는 반드시 같은 fold에 들어감.
+    → 튜닝 중 고객 누수(data leakage) 방지.
+
+    Args:
+        df: train 데이터프레임 (test 제외한 상태로 넣을 것)
+        customer_col: 고객 식별 컬럼 (기본: "출금계좌일련번호")
+        n_splits: fold 수 (기본 5)
+
+    Returns:
+        [(train_idx, val_idx)] × n_splits
+        인덱스는 df.iloc 기준 위치(positional), df.index 값이 아님.
+
+    사용 예:
+        folds = get_group_kfold(df_train)
+        for fold_i, (train_idx, val_idx) in enumerate(folds):
+            X_tr, y_tr = X[train_idx], y[train_idx]
+            X_val, y_val = X[val_idx], y[val_idx]
+            model.fit(X_tr, y_tr)
+            scores.append(evaluate(y_val, model.predict_proba(X_val)[:, 1]))
+    """
+    if customer_col not in df.columns:
+        raise ValueError(f"'{customer_col}' 컬럼이 없음")
+
+    groups = df[customer_col].values
+    gkf = GroupKFold(n_splits=n_splits)
+    return list(gkf.split(df, groups=groups))
+
+
+# ============================================================
 # 2. Dev / Holdout 분리
 # ============================================================
 def split_dev_holdout(df: pd.DataFrame,
@@ -184,22 +229,6 @@ def load_split(dataset: str, method: str, which: str) -> pd.Index:
 # ============================================================
 # 4. 평가 지표
 # ============================================================
-def recall_at_top_k(y_true, y_pred_proba, top_k_percent: float = 1.0) -> float:
-    """상위 top_k_percent% 위험 점수 안에서 잡은 이상거래 비율.
-
-    실무에서 "하루에 심사할 수 있는 거래는 상위 1%뿐"인 상황을 모사.
-    """
-    y_true = np.asarray(y_true)
-    y_pred_proba = np.asarray(y_pred_proba)
-    n = len(y_true)
-    k = max(1, int(np.ceil(n * top_k_percent / 100)))
-    top_idx = np.argsort(y_pred_proba)[::-1][:k]
-    total_fraud = int(y_true.sum())
-    if total_fraud == 0:
-        return 0.0
-    return float(y_true[top_idx].sum()) / total_fraud
-
-
 def recall_at_fpr(y_true, y_pred_proba, target_fpr: float = 0.01) -> float:
     """오탐률(FPR)을 target_fpr로 고정했을 때의 재현율(TPR)."""
     fpr, tpr, _ = roc_curve(y_true, y_pred_proba)
@@ -218,25 +247,19 @@ def threshold_at_fpr(y_true, y_pred_proba, target_fpr: float = 0.01) -> float:
     return float(thresholds[idx[-1]])
 
 
-def evaluate(y_true, y_pred_proba, threshold: float = 0.5) -> dict:
+def evaluate(y_true, y_pred_proba) -> dict:
     """주요 평가 지표 계산.
 
     주 지표: PR-AUC (average_precision_score)
-    보조: ROC-AUC, Recall, Precision, F1, Recall@Top-1%,
-          Recall@FPR1%, Recall@FPR0.1%
+    보조: ROC-AUC, Recall@FPR10%, Recall@FPR1%
     """
     y_true = np.asarray(y_true)
     y_pred_proba = np.asarray(y_pred_proba)
-    y_pred = (y_pred_proba >= threshold).astype(int)
     return {
         "pr_auc":          float(average_precision_score(y_true, y_pred_proba)),
         "roc_auc":         float(roc_auc_score(y_true, y_pred_proba)),
-        "recall":          float(recall_score(y_true, y_pred, zero_division=0)),
-        "precision":       float(precision_score(y_true, y_pred, zero_division=0)),
-        "f1":              float(f1_score(y_true, y_pred, zero_division=0)),
-        "recall_top1":     float(recall_at_top_k(y_true, y_pred_proba, 1.0)),
+        "recall@fpr10%":   float(recall_at_fpr(y_true, y_pred_proba, 0.10)),
         "recall@fpr1%":    float(recall_at_fpr(y_true, y_pred_proba, 0.01)),
-        "recall@fpr0.1%":  float(recall_at_fpr(y_true, y_pred_proba, 0.001)),
     }
 
 
@@ -247,14 +270,14 @@ def evaluate_by_fraud_type(y_true, y_pred_proba, fraud_types,
     fraud_types: 각 행의 이상거래 유형 코드 (정상거래는 NaN이어도 됨)
     threshold: 판정 임계값.
         - float: 고정 임계값 (기본 0.5)
+        - "fpr10%": 오탐률 10%가 되는 점수를 자동 계산하여 사용
         - "fpr1%": 오탐률 1%가 되는 점수를 자동 계산하여 사용
-        - "fpr0.1%": 오탐률 0.1%가 되는 점수를 자동 계산하여 사용
     """
     y_true = np.asarray(y_true)
     y_pred_proba = np.asarray(y_pred_proba)
 
     if isinstance(threshold, str):
-        fpr_map = {"fpr1%": 0.01, "fpr0.1%": 0.001}
+        fpr_map = {"fpr10%": 0.10, "fpr1%": 0.01}
         if threshold not in fpr_map:
             raise ValueError(f"threshold 문자열은 {list(fpr_map)} 중 하나")
         threshold = threshold_at_fpr(y_true, y_pred_proba, fpr_map[threshold])
@@ -338,8 +361,7 @@ def evaluate_by_amount_bin(y_true, y_pred_proba, amounts,
 EXPERIMENT_LOG_COLUMNS = [
     "timestamp", "who", "dataset", "split", "features",
     "model", "hyperparams",
-    "pr_auc", "roc_auc", "recall", "precision", "f1", "recall_top1",
-    "recall@fpr1%", "recall@fpr0.1%",
+    "pr_auc", "roc_auc", "recall@fpr10%", "recall@fpr1%",
     "notes",
 ]
 
@@ -411,3 +433,100 @@ def get_baseline_models(balanced: bool = False) -> dict:
         pass
 
     return models
+
+
+# ============================================================
+# 7. 튜닝용 공통 모델 (실험 04 확정)
+# ============================================================
+def get_tuning_rf(**overrides):
+    """튜닝용 RF 공통 모델.
+
+    고정 설정 (A의 실험 근거):
+        n_estimators=100  — 포화점은 200이나 시간 대비 효과로 100 채택
+        class_weight=balanced — None 대비 PR-AUC +0.008
+        random_state=42, n_jobs=-1
+
+    튜닝 대상 파라미터는 overrides로 전달:
+        model = get_tuning_rf(max_depth=15, min_samples_leaf=5)
+    """
+    from sklearn.ensemble import RandomForestClassifier
+    params = dict(
+        n_estimators=100,
+        class_weight="balanced",
+        random_state=SEED,
+        n_jobs=-1,
+    )
+    params.update(overrides)
+    return RandomForestClassifier(**params)
+
+
+def get_tuning_lgbm(**overrides):
+    """튜닝용 LGBM 공통 모델.
+
+    고정 설정:
+        max_delta_step=1 (실험 02 근거)
+        random_state=42, n_jobs=-1, verbosity=-1
+
+    n_estimators는 learning_rate와 함께 튜닝하는 것이 권장됨.
+    기본값 100은 fallback이며, TUNING_LGBM_PARAM_DIST에서 탐색하며 이 DIST는 수정 가능.
+
+    튜닝 대상 파라미터는 overrides로 전달:
+        model = get_tuning_lgbm(n_estimators=300, max_depth=10)
+    """
+    from lightgbm import LGBMClassifier
+    params = dict(
+        n_estimators=100,
+        max_delta_step=1,
+        random_state=SEED,
+        n_jobs=-1,
+        verbosity=-1,
+    )
+    params.update(overrides)
+    return LGBMClassifier(**params)
+
+
+# ============================================================
+# 7-b. 튜닝 탐색 범위
+# ============================================================
+TUNING_RF_PARAM_DIST: dict[str, list] = {
+    "max_depth":        [5, 10, 15, 20, 30, None],
+    "min_samples_leaf": [1, 2, 5, 10, 20, 50],
+    "max_features":     ["sqrt", "log2", 0.3, 0.5, 0.7],
+    "min_samples_split": [2, 5, 10, 20],
+}
+
+# LGBM의 튜닝 탐색 범위는 담당 튜닝자가 수정 가능.
+
+TUNING_LGBM_PARAM_DIST: dict[str, list] = {
+    "n_estimators":     [100, 200, 300, 500],
+    "max_depth":        [3, 5, 7, 10, 15, -1],
+    "num_leaves":       [15, 31, 63, 127, 255],
+    "learning_rate":    [0.01, 0.05, 0.1, 0.2],
+    "min_child_samples": [5, 10, 20, 50, 100],
+    "subsample":        [0.6, 0.7, 0.8, 0.9, 1.0],
+    "colsample_bytree": [0.6, 0.7, 0.8, 0.9, 1.0],
+    "reg_alpha":        [0, 0.01, 0.1, 1.0],
+    "reg_lambda":       [0, 0.01, 0.1, 1.0],
+}
+
+# ============================================================
+# 7-c. 튜닝 스코어 함수 (고액 구간 PR-AUC)
+# ============================================================
+def tuning_score(y_true, y_proba, amounts) -> float:
+    """튜닝 목표 지표: 고액 구간(≥200만) PR-AUC.
+
+    Args:
+        y_true: 정답 라벨 (0/1)
+        y_proba: 예측 확률 (양성 클래스)
+        amounts: 거래금액 배열 (같은 길이)
+
+    Returns:
+        고액 거래만 필터링한 PR-AUC (float)
+    """
+    y_true = np.asarray(y_true)
+    y_proba = np.asarray(y_proba)
+    amounts = np.asarray(amounts)
+    mask = amounts >= HIGH_AMOUNT_THRESHOLD
+    if mask.sum() == 0 or y_true[mask].sum() == 0:
+        return 0.0
+    return float(average_precision_score(y_true[mask], y_proba[mask]))
