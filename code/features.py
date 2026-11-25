@@ -114,6 +114,139 @@ def make_sender_features(df: pd.DataFrame) -> pd.DataFrame:
     return out
 
 
+V2_COLS = [
+    "snd_pair_n_24h", "snd_pair_sum_24h", "snd_pair_n_72h", "snd_pair_sum_72h",
+    "snd_n_24h", "snd_n_similar_amt_24h",
+    "snd_hour_dev", "snd_count_ratio_7d_30d",
+    "snd_exceeds_past_max", "snd_amount_pctile",
+]
+
+
+def _sorted_key(code: np.ndarray, t: np.ndarray, T: int) -> np.ndarray:
+    return code.astype(np.int64) * T + t
+
+
+def make_sender_features_v2(df: pd.DataFrame) -> pd.DataFrame:
+    """sender 기준 추가 피처 (C 담당, v2). label 사용 안 함.
+    과거 (C·D 규칙 3): time이 더 이른 거래 + 카드는 같은 time이어도 order가 작은 거래 (이체는 order=0이라 같은 time 제외).
+    window 피처(24h·72h·7d·30d)는 규칙 7대로 [t - w, t) — 현재 time과 같은 시각은 통째로 제외.
+
+    피처:
+        쪼개기 송금
+          snd_pair_n_24h / snd_pair_sum_24h   최근 24시간 같은 receiver로 보낸 횟수 / 금액 합
+          snd_pair_n_72h / snd_pair_sum_72h   최근 72시간 같은 receiver로 보낸 횟수 / 금액 합
+          snd_n_24h                           최근 24시간 전체 송금 횟수
+          snd_n_similar_amt_24h               최근 24시간 중 금액이 현재의 ±10% 안인 거래 수
+        패턴 변화
+          snd_hour_dev            현재 시각과 과거 평균 시각(원형 평균)의 차이 (시간, 0~12)
+          snd_count_ratio_7d_30d  최근 7일 횟수 / (최근 30일 횟수 / 4)   (30일 이력 없으면 NaN)
+        금액
+          snd_exceeds_past_max    과거 최대 금액보다 큰지 (0/1, 이력 없으면 1 = 규칙 5)
+          snd_amount_pctile       과거 금액 중 현재보다 작은 비율 (같은 값은 0.5로 셈, 이력 없으면 NaN)
+    """
+    n = len(df)
+    s_code, _ = pd.factorize(df["sender"].astype(str))
+    p_code, _ = pd.factorize(df["sender"].astype(str) + "\x1f" + df["receiver"].astype(str))
+    W = {"24h": 24 * 3600, "72h": 72 * 3600, "7d": 7 * 86400, "30d": 30 * 86400}
+    tt = df["time"].values.astype("datetime64[s]").astype(np.int64)
+    tt = tt - tt.min() + max(W.values()) + 1           # t - w 가 항상 양수
+    T = int(tt.max()) + 1
+    amt = df["amount"].to_numpy(float)
+    hour = df["time"].dt.hour.to_numpy(float)
+    out = {}
+
+    # ---------- sender 순서 ----------
+    order = df["order"].to_numpy(np.int64)
+    o = np.lexsort((order, tt, s_code))
+    K = _sorted_key(s_code[o], tt[o], T)
+    a = amt[o]
+    s0 = np.searchsorted(K, s_code[o].astype(np.int64) * T, "left")     # sender 시작
+    bs = np.searchsorted(K, K, "left")                                 # 현재 time 블록 시작 = window 과거 끝
+    so, oo = s_code[o], order[o]
+    new_blk = np.r_[True, (so[1:] != so[:-1]) | (K[1:] != K[:-1]) | (oo[1:] != oo[:-1])]
+    bc = np.maximum.accumulate(np.where(new_blk, np.arange(n), 0))      # (sender,time,order) 블록 시작 = 누적 과거 끝
+    n_past = bc - s0
+    cnt = {w: bs - np.searchsorted(K, K - W[w], "left") for w in ["24h", "7d", "30d"]}
+    res = {}
+    res["snd_n_24h"] = cnt["24h"]
+    with np.errstate(divide="ignore", invalid="ignore"):
+        res["snd_count_ratio_7d_30d"] = np.where(cnt["30d"] > 0, cnt["7d"] / (cnt["30d"] / 4.0), np.nan)
+    # 원형 평균 시각
+    ang = hour[o] / 24.0 * 2 * np.pi
+    cs_sin = np.concatenate([[0.0], np.cumsum(np.sin(ang))])
+    cs_cos = np.concatenate([[0.0], np.cumsum(np.cos(ang))])
+    ms, mc = cs_sin[bc] - cs_sin[s0], cs_cos[bc] - cs_cos[s0]
+    mean_h = (np.arctan2(ms, mc) % (2 * np.pi)) / (2 * np.pi) * 24
+    dh = np.abs(hour[o] - mean_h)
+    res["snd_hour_dev"] = np.where(n_past > 0, np.minimum(dh, 24 - dh), np.nan)
+    # 과거 최대
+    cm = pd.Series(a).groupby(s_code[o]).cummax().to_numpy()
+    past_max = np.where(n_past > 0, cm[np.maximum(bc - 1, 0)], np.nan)
+    res["snd_exceeds_past_max"] = np.where(n_past > 0, (a > past_max).astype(float), 1.0)
+    # 과거 금액 백분위 + 24시간 비슷한 금액 수 (sender별 블록 계산)
+    lo24 = bs - cnt["24h"]
+    pct = np.full(n, np.nan)
+    sim = np.zeros(n, dtype=np.int64)
+    starts = np.flatnonzero(np.r_[True, s_code[o][1:] != s_code[o][:-1]])
+    ends = np.r_[starts[1:], n]
+    B = 256
+    for g0, g1 in zip(starts, ends):
+        aa, pb, pw, l24 = a[g0:g1], bc[g0:g1] - g0, bs[g0:g1] - g0, lo24[g0:g1] - g0
+        m = g1 - g0
+        less = np.zeros(m)
+        for c0 in range(0, m, B):
+            c1 = min(c0 + B, m)
+            # 이 구간 행들의 과거 끝 pb는 c0 이상 c1 이하가 아닐 수 있으므로 pb 기준으로 처리
+            q = np.arange(c0, c1)
+            p = pb[q]                                        # 과거 = [0, p)
+            base = (p // B) * B                              # [0, base)는 정렬 배열, [base, p)는 직접 비교
+            for bval in np.unique(base):
+                qq = q[base == bval]
+                if bval > 0:
+                    srt = np.sort(aa[:bval])
+                    less[qq] += (np.searchsorted(srt, aa[qq], "left")
+                                 + 0.5 * (np.searchsorted(srt, aa[qq], "right")
+                                          - np.searchsorted(srt, aa[qq], "left")))
+                hi = int(p[base == bval].max())
+                if hi > bval:
+                    seg = aa[bval:hi]
+                    j = np.arange(bval, hi)
+                    msk = j[None, :] < p[base == bval][:, None]
+                    x = aa[qq][:, None]
+                    less[qq] += ((seg[None, :] < x) & msk).sum(1) + 0.5 * ((seg[None, :] == x) & msk).sum(1)
+            # 24시간 비슷한 금액
+            L, H = l24[q], pw[q]
+            lo_, hi_ = int(L.min()), int(H.max())
+            if hi_ > lo_:
+                seg = aa[lo_:hi_]
+                j = np.arange(lo_, hi_)
+                x = aa[q][:, None]
+                msk = (j[None, :] >= L[:, None]) & (j[None, :] < H[:, None])
+                sim[g0 + q] = (msk & (seg[None, :] >= 0.9 * x) & (seg[None, :] <= 1.1 * x)).sum(1)
+        np_ = pb
+        pct[g0:g1] = np.where(np_ > 0, less / np.maximum(np_, 1), np.nan)
+    res["snd_amount_pctile"] = pct
+    res["snd_n_similar_amt_24h"] = sim
+    for k, v in res.items():
+        col = np.empty(n, dtype=float)
+        col[o] = v
+        out[k] = col
+
+    # ---------- (sender, receiver) 순서 ----------
+    o2 = np.lexsort((tt, p_code))
+    K2 = _sorted_key(p_code[o2], tt[o2], T)
+    cs = np.concatenate([[0.0], np.cumsum(amt[o2])])
+    bs2 = np.searchsorted(K2, K2, "left")
+    for w in ["24h", "72h"]:
+        lo = np.searchsorted(K2, K2 - W[w], "left")
+        cn, sm = np.empty(n), np.empty(n)
+        cn[o2], sm[o2] = bs2 - lo, cs[bs2] - cs[lo]
+        out[f"snd_pair_n_{w}"], out[f"snd_pair_sum_{w}"] = cn, sm
+
+    res = pd.DataFrame(out, index=df.index)[V2_COLS]
+    return res.replace([np.inf, -np.inf], np.nan)
+
+
 # ============================================================
 # D 담당: 받는 쪽 과거 패턴
 # ============================================================
