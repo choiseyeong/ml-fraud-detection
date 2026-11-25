@@ -441,9 +441,9 @@ def get_baseline_models(balanced: bool = False) -> dict:
 def get_tuning_rf(**overrides):
     """튜닝용 RF 공통 모델.
 
-    고정 설정 (A의 실험 근거):
-        n_estimators=100  — 포화점은 200이나 시간 대비 효과로 100 채택
-        class_weight=balanced — None 대비 PR-AUC +0.008
+    고정 설정 (실험 04-v2, 거래금액 제외 + 고액만 학습 조건):
+        n_estimators=300  — 충분한 수 확보, 튜닝 후 수렴 확인 예정
+        class_weight=balanced — None 대비 고액 PR-AUC +0.001 (미미하나 손해 없음)
         random_state=42, n_jobs=-1
 
     튜닝 대상 파라미터는 overrides로 전달:
@@ -451,7 +451,7 @@ def get_tuning_rf(**overrides):
     """
     from sklearn.ensemble import RandomForestClassifier
     params = dict(
-        n_estimators=100,
+        n_estimators=300,
         class_weight="balanced",
         random_state=SEED,
         n_jobs=-1,
