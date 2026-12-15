@@ -59,7 +59,15 @@ hist8 피처 준비
   tune_{model}_{cond}_{split}_trials.csv  후보별 하이퍼파라미터, 폴드별 PR-AUC, 평균·표준편차, 시간
   tune_{model}_{cond}_{split}_dev.csv     고른 설정의 dev 고액 구간 지표 + 실행 환경(라이브러리 버전, git 커밋)
   tune_{model}_{cond}_{split}_dev_type.csv 유형별 재현율
+  tune_{model}_{cond}_{split}_dev_pred.csv 고른 설정의 dev 고액 구간 거래별 예측 점수 (12/15 추가, 부트스트랩용)
+  tune_{model}_{cond}_{split}_check_dev_pred.csv  --check(기본 설정)의 거래별 예측 점수 (12/15 추가)
+    열: row(transfer_raw.parquet 행 번호), account(보내는 계좌), y(정답), type(이상거래 유형), score(예측 점수)
+    → bootstrap_dev.py로 두 조건(예: base vs hist8)의 차이에 95% 구간을 붙인다
 공유 로그(experiment_log.csv)에는 쓰지 않는다.
+
+이미 튜닝을 끝낸 조합에 예측 파일만 추가하려면 (12/15)
+  처음과 같은 명령(같은 --n-iter)을 다시 실행한다. 끝난 후보는 _trials.csv에서 건너뛰고,
+  최고 후보로 최종 모델 1회만 다시 학습해 _dev.csv(같은 값으로 덮어씀)·_dev_type.csv·_dev_pred.csv를 쓴다.
 """
 from __future__ import annotations
 
@@ -195,6 +203,7 @@ def prepare(split: str, cond: str, model: str, sample_frac: float | None, extra_
     data = SimpleNamespace(
         Xtr=Xtr, ytr=exp.ytr[hi_tr], gtr=groups_all[tr][hi_tr], amt_tr=df["거래금액"].to_numpy()[tr][hi_tr],
         Xdv=Xdv, ydv=exp.ydv[hi_dv], types_dv=df["type"].to_numpy(dtype=object)[dv][hi_dv],
+        rows_dv=dv[hi_dv], gdv=groups_all[dv][hi_dv],        # 예측 파일용: 원본 행 번호, 보내는 계좌
         n_cols=Xtr.shape[1],
     )
     print(f"  train 고액 {len(data.ytr):,}행 (이상 {data.ytr.mean():.1%}, 계좌 {len(np.unique(data.gtr)):,}개) / "
@@ -252,7 +261,14 @@ def evaluate_dev(model, params, data, base: dict, name: str):
           f"ROC={m['roc_auc']:.4f} R@10%={m['recall@fpr10%']:.3f} R@1%={m['recall@fpr1%']:.3f} "
           f"({time.time() - t:.0f}s)")
     types = pd.DataFrame(type_rows(data.ydv, s, data.types_dv, base))
-    return m, types
+    return m, types, s
+
+
+def save_pred(data, s, path):
+    """dev 고액 구간 거래별 예측 점수. 행 번호로 다른 조건의 예측 파일과 짝지어 비교할 수 있다."""
+    pd.DataFrame({"row": data.rows_dv, "account": data.gdv, "y": data.ydv,
+                  "type": data.types_dv, "score": s}).to_csv(path, index=False, encoding="utf-8-sig")
+    print(f"  예측 저장: {path.name} ({len(s):,}행)")
 
 
 def parse_args():
@@ -261,7 +277,8 @@ def parse_args():
     p.add_argument("--cond", required=True, choices=list(CONDS))
     p.add_argument("--split", default="customer_time", choices=["official", "customer_time"])
     p.add_argument("--n-iter", type=int, default=10, help="시험할 후보 수 (앞에서부터 n개, 이미 끝난 후보는 건너뜀)")
-    p.add_argument("--check", action="store_true", help="튜닝 없이 기본 설정 1회 → dev 점수만 출력 (결과 파일 안 씀)")
+    p.add_argument("--check", action="store_true",
+                   help="튜닝 없이 기본 설정 1회 → dev 점수 출력 + 거래별 예측만 _check_dev_pred.csv로 저장")
     p.add_argument("--sample-frac", type=float, default=None, help="코드 확인용 축소 실행")
     p.add_argument("--extra-features", default=str(PROCESSED_DIR / f"{KIND}_snd_extra.parquet"),
                    help="C의 새 피처 2개가 든 parquet (기존 이력 파일에 없을 때만 사용)")
@@ -278,12 +295,13 @@ def main():
     data = prepare(a.split, a.cond, a.model, a.sample_frac, Path(a.extra_features))
     base = {"model": a.model, "cond": a.cond, "split": a.split}
 
+    RESULTS_DIR.mkdir(parents=True, exist_ok=True)
     if a.check:
-        evaluate_dev(a.model, {}, data, base, "기본 설정")
+        _, _, s = evaluate_dev(a.model, {}, data, base, "기본 설정")
+        save_pred(data, s, RESULTS_DIR / f"tune_{tag}_check_dev_pred.csv")
         return
 
     folds = make_folds(data.ytr, data.gtr)
-    RESULTS_DIR.mkdir(parents=True, exist_ok=True)
     trials_path = RESULTS_DIR / f"tune_{tag}_trials.csv"
     done = pd.read_csv(trials_path) if trials_path.exists() else pd.DataFrame()
     done_ids = set(done["trial"]) if len(done) else set()
@@ -316,17 +334,18 @@ def main():
             if v in (lo, hi) or (isinstance(v, float) and (v < lo * 1.1 or v > hi * 0.9)):
                 print(f"  [참고] {k}={v}가 탐색 범위 끝 근처입니다. 범위를 넓힐지 팀에서 논의 (base·hist8 함께)")
 
-    m, types = evaluate_dev(a.model, best_params, data, base, f"최고 후보 {int(best['trial'])}")
+    m, types, s = evaluate_dev(a.model, best_params, data, base, f"최고 후보 {int(best['trial'])}")
     dev_row = {**base, "n_iter": len(trials), "best_trial": int(best["trial"]), "best_params": best["params"],
                "cv_pr_auc_mean": best["cv_pr_auc_mean"], "cv_pr_auc_std": best["cv_pr_auc_std"],
                "n_cols": data.n_cols, "n_folds": len(folds), "seed": SEED, **m, **env,
                "command": " ".join(sys.argv)}
     pd.DataFrame([dev_row]).to_csv(RESULTS_DIR / f"tune_{tag}_dev.csv", index=False, encoding="utf-8-sig")
     types.to_csv(RESULTS_DIR / f"tune_{tag}_dev_type.csv", index=False, encoding="utf-8-sig")
+    save_pred(data, s, RESULTS_DIR / f"tune_{tag}_dev_pred.csv")
     show = types[types["threshold"] == "fpr10%"][["type", "count", "detected", "recall"]]
     print("  유형별 재현율 (오탐률 10%):")
     print(show.to_string(index=False))
-    print(f"  저장: {trials_path.name}, tune_{tag}_dev.csv, tune_{tag}_dev_type.csv")
+    print(f"  저장: {trials_path.name}, tune_{tag}_dev.csv, tune_{tag}_dev_type.csv, tune_{tag}_dev_pred.csv")
 
 
 if __name__ == "__main__":
