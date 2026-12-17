@@ -2,7 +2,7 @@
 STEP 4 준비: RF 공통 기본 설정 결정 — class_weight 비교 (거래금액 제외, 고액만 학습)
 (보고서 5.5, 표 5-18 "RF base 기본 설정 0.462" = balanced 결과)
 
-결정된 설정(n_estimators=300, class_weight="balanced")은 tune_highamount.py의
+결정된 설정(n_estimators=300, class_weight="balanced")은 step4_tune.py의
 RF 고정 설정으로 사용.
 
 B의 제안 반영:
@@ -35,7 +35,7 @@ from common import (
     load_split, evaluate,
     HIGH_AMOUNT_THRESHOLD,
 )
-from step2_split import prepare_features
+from step0_baseline import prepare_features
 
 from sklearn.ensemble import RandomForestClassifier
 

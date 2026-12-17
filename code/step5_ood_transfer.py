@@ -1,20 +1,20 @@
 """
 OOD 전이 실험 (AI-Hub → SAML-D): AI-Hub에서 학습한 모델이 SAML-D에서 학습 없이 통하는가 — 담당: D
 
-d_ood_saml.py(방법 재현: SAML-D에서 새로 학습)와 달리, 여기서는 SAML-D로 아무것도 학습·선택하지 않는다.
+step5_ood_saml.py(방법 재현: SAML-D에서 새로 학습)와 달리, 여기서는 SAML-D로 아무것도 학습·선택하지 않는다.
   피처   : 두 데이터에서 같은 팀 함수로 계산되는 이력 6개 (hist8에서 금액 2개 제외: 원/파운드 단위가 달라서)
            SAML-D 시각은 AI-Hub(거래시간대 3시간 단위)에 맞춰 3시간 단위로 내린 뒤 이력을 다시 계산
   학습   : AI-Hub transfer customer_time train 고액 구간 (25,680행)
-  설정   : AI-Hub에서만 고름 — tune_highamount.py와 같은 후보 100개, 같은 계좌 단위 5-fold, 같은 점수
-  평가   : SAML-D test (d_ood_saml.py와 같은 행, 376,814행)에서 한 번만
+  설정   : AI-Hub에서만 고름 — step4_tune.py와 같은 후보 100개, 같은 계좌 단위 5-fold, 같은 점수
+  평가   : SAML-D test (step5_ood_saml.py와 같은 행, 376,814행)에서 한 번만
   비교   : 무작위 (ROC 0.5, PR = 이상 비율)
            직접 학습 = 같은 피처·같은 설정으로 SAML-D train에서 학습 (SAML-D 안에서 얻을 수 있는 수준)
            AI-Hub dev 고액 (같은 모델의 원래 데이터 성능)
   유형   : SAML-D 유형을 AI-Hub 유형에 대응시켜 재현율 (오탐률 1%)
-  부트스트랩: d_ood_saml.bootstrap (짝지은 비교, 2,000회, 거래·계좌 단위)
+  부트스트랩: step5_ood_saml.bootstrap (짝지은 비교, 2,000회, 거래·계좌 단위)
 
-실행 (code/ 에서):  python d_ood_transfer.py          # 약 30분 (RF 튜닝 + SAML-D 직접 학습)
-                    python d_ood_transfer.py --boot-only
+실행 (code/ 에서):  python step5_ood_transfer.py          # 약 30분 (RF 튜닝 + SAML-D 직접 학습)
+                    python step5_ood_transfer.py --boot-only
 산출물: processed/saml_hist6_3h.parquet, processed/ood_transfer_pred.parquet (깃 제외)
         results/ood_transfer_{params,trials,metrics,type,boot,shift}.csv
 
@@ -31,10 +31,10 @@ import pandas as pd
 
 from common import (HIGH_AMOUNT_THRESHOLD, PROCESSED_DIR, RESULTS_DIR, SEED, get_group_kfold, load_split,
                     split_by_customer_and_time, tuning_score)
-from d_ood_saml import AIHUB, CSV, bootstrap, metrics, thr_at_fpr
-from exp_transfer_by_type import load_transfer_cols
+from step5_ood_saml import AIHUB, CSV, bootstrap, metrics, thr_at_fpr
+from step3_transfer_by_type import load_transfer_cols
 from features import make_sender_features, make_sender_features_v2
-from tune_highamount import base_model, candidates
+from step4_tune import base_model, candidates
 
 HIST6 = ["snd_count_7d", "snd_n_past", "snd_time_since_last", "snd_is_new_receiver",
          "snd_hour_dev", "snd_count_ratio_7d_30d"]
@@ -75,7 +75,7 @@ def load_aihub():
 
 
 def load_saml():
-    """SAML-D 전체 + 3시간 단위 시각으로 계산한 이력 6개. 분할은 d_ood_saml.py와 같게 원래 시각으로."""
+    """SAML-D 전체 + 3시간 단위 시각으로 계산한 이력 6개. 분할은 step5_ood_saml.py와 같게 원래 시각으로."""
     df = pd.read_csv(CSV, usecols=["Date", "Time", "Sender_account", "Receiver_account", "Amount",
                                    "Is_laundering", "Laundering_type"])
     df["time"] = pd.to_datetime(df["Date"] + " " + df["Time"])

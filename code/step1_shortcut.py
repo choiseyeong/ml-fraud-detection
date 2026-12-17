@@ -8,7 +8,7 @@ STEP 1: 쉬운 피처 분석 — 질문 ① (담당: B)
   m6: 보내는 쪽 이력 피처(C의 make_sender_features) 추가 — 전체+이력 / 쉬운 피처 제외+이력
       / 쉬운 피처 제외+이력(금액은 상대값만) / 쉬운 피처 제외+이력(금액 파생 이력 제외)
 
-입력·모델은 A와 동일: step2_split.prepare_features, common.get_baseline_models, load_split
+입력·모델은 A와 동일: step0_baseline.prepare_features, common.get_baseline_models, load_split
 실행: python code/step1_shortcut.py --kind both --split official   (옵션은 --help)
 결과: results/step1_*
 """
@@ -26,11 +26,11 @@ from sklearn.tree import DecisionTreeClassifier, export_text
 
 from common import (PROCESSED_DIR, RESULTS_DIR, evaluate, get_baseline_models,
                     load_split, log_experiment)
-from step2_split import (CARD_CATEGORICAL, CARD_NUMERIC, TRANSFER_CATEGORICAL,
+from step0_baseline import (CARD_CATEGORICAL, CARD_NUMERIC, TRANSFER_CATEGORICAL,
                          TRANSFER_NUMERIC, prepare_features)
 
 WHO = "B"
-FEATURE_SET = "all_v1"                       # A의 step2_split.py와 같은 피처 세트 이름
+FEATURE_SET = "all_v1"                       # A의 step0_baseline.py와 같은 피처 세트 이름
 STAGES = ["m1", "m2", "m3", "m4", "ablation", "m5", "m6"]
 # 쉬운 피처(금액)를 뺀 조건에서 금액 정보가 이력 피처로 다시 들어오는지 보기 위한 목록
 AMOUNT_DERIVED = ["snd_amount_ratio", "snd_amount_zscore", "snd_avg_amount_7d", "snd_std_amount_30d"]

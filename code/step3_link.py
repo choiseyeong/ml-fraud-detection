@@ -5,8 +5,8 @@ from sklearn.metrics import roc_auc_score
 from common import HIGH_AMOUNT_THRESHOLD, PROCESSED_DIR, load_split
 from preprocess import to_common_format
 from features import V2_COLS
-from c_link_features import make_link_features, LNK_COLS
-import exp_c as E
+from step3_link_features import make_link_features, LNK_COLS
+import step3_exp_common as E
 
 OUT = sys.argv[1]; STAGES = sys.argv[2:]
 cache = PROCESSED_DIR / "transfer_lnk_features.parquet"

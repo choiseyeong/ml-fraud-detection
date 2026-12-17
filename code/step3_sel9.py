@@ -4,8 +4,8 @@ import sys
 import numpy as np, pandas as pd
 from sklearn.model_selection import GroupShuffleSplit
 from common import HIGH_AMOUNT_THRESHOLD, load_split
-from exp_by_type import segment_masks
-import exp_c as E
+from step3_card_by_type import segment_masks
+import step3_exp_common as E
 
 OUT = sys.argv[1]
 SEL = ["snd_count_7d", "snd_std_amount_30d", "snd_count_ratio_7d_30d", "snd_hour_dev", "snd_n_past",

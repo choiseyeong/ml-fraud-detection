@@ -4,7 +4,7 @@ import numpy as np, pandas as pd
 import matplotlib; matplotlib.use("Agg"); import matplotlib.pyplot as plt
 from common import HIGH_AMOUNT_THRESHOLD, load_split
 from features import V2_COLS
-import exp_c as E
+import step3_exp_common as E
 
 OUT = sys.argv[1]
 TYPES = ["1", "2", "3", "4", "5", "7"]

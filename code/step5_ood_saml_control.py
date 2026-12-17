@@ -1,7 +1,7 @@
 """
 SAML-D 이력 효과의 생성 신호 통제 실험 — 담당: D
 
-d_ood_saml_rulecheck.py에서 값 하나로 결정되는 규칙은 없었지만, SAML-D 생성기가 자금세탁 계좌를
+step5_ood_saml_rulecheck.py에서 값 하나로 결정되는 규칙은 없었지만, SAML-D 생성기가 자금세탁 계좌를
 "새 수신처로 보내고, 활동량이 적게" 만들어 이력에 유리하였다. 오른 성능이 이력 피처 자체의 효과인지 확인한다.
 
   A. 계좌 안 판별 : 자금세탁이 있는 test 계좌만 모아, 같은 계좌 안에서 자금세탁 거래와 정상 거래를
@@ -11,7 +11,7 @@ d_ood_saml_rulecheck.py에서 값 하나로 결정되는 규칙은 없었지만,
                     base vs hist7(hist8에서 snd_is_new_receiver 제외), 설정은 AI-Hub 최고 설정 그대로
 SAML-D에서 고르는 것은 없음.
 
-실행 (code/ 에서): python d_ood_saml_control.py      # 약 15분
+실행 (code/ 에서): python step5_ood_saml_control.py      # 약 15분
 산출물: results/ood_saml_control_{within,segment,segment_boot}.csv
 """
 from __future__ import annotations
@@ -23,7 +23,7 @@ import pandas as pd
 from sklearn.metrics import roc_auc_score
 
 from common import RESULTS_DIR, SEED, get_tuning_lgbm, get_tuning_rf, split_by_customer_and_time
-from d_ood_saml import CAT, CSV, HIST8, LGBM_BEST, NUM, PRED_FILE, RF_BEST, bootstrap, load, metrics
+from step5_ood_saml import CAT, CSV, HIST8, LGBM_BEST, NUM, PRED_FILE, RF_BEST, bootstrap, load, metrics
 
 N_JOBS = 32
 N_BOOT = 2000

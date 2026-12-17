@@ -1,6 +1,6 @@
 """dev 부트스트랩 — 두 조건의 차이에 95% 구간 붙이기 (작성: B, 12/15)
 
-tune_highamount.py가 저장한 거래별 예측 파일 두 개(예: base, hist8)를 읽어,
+step4_tune.py가 저장한 거래별 예측 파일 두 개(예: base, hist8)를 읽어,
 같은 dev 거래를 복원추출로 다시 뽑아 지표 차이(조건 B − 조건 A)를 반복 계산한다.
 모델은 다시 학습하지 않는다(예측 점수 고정). 재학습·분할 변동은 반복 고객 분할로 따로 본다.
 
@@ -11,10 +11,10 @@ tune_highamount.py가 저장한 거래별 예측 파일 두 개(예: base, hist8
 
 실행 (code 폴더에서)
   # 1) 발표 숫자 0.584 → 0.703 (기본 설정): 예측 파일 만들기
-  ..\\venv\\Scripts\\python.exe tune_highamount.py --model lgbm --cond base --check
-  ..\\venv\\Scripts\\python.exe tune_highamount.py --model lgbm --cond hist8 --check
+  ..\\venv\\Scripts\\python.exe step4_tune.py --model lgbm --cond base --check
+  ..\\venv\\Scripts\\python.exe step4_tune.py --model lgbm --cond hist8 --check
   # 2) 부트스트랩
-  ..\\venv\\Scripts\\python.exe bootstrap_dev.py ^
+  ..\\venv\\Scripts\\python.exe step4_bootstrap.py ^
       ..\\results\\tune_lgbm_base_customer_time_check_dev_pred.csv ^
       ..\\results\\tune_lgbm_hist8_customer_time_check_dev_pred.csv
   # 튜닝 후 비교는 _dev_pred.csv 두 개를 주면 된다

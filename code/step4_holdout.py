@@ -1,14 +1,14 @@
 """최종 모델(LGBM x hist8, customer_time, 튜닝 최고 후보 50번) holdout 1회 평가 + 비교용 튜닝 base(후보 74번).
-실행 (저장소 최상위에서): python code/holdout_final.py results/holdout
+실행 (저장소 최상위에서): python code/step4_holdout.py results/holdout
 먼저 dev를 재현해(PR-AUC 0.7094, ROC 0.7776) 같은 모델인지 확인하고, 맞을 때만 holdout을 연다. 설정은 고정, holdout은 한 번만.
-2026-12-17 실행 결과: holdout PR-AUC 0.6934 / ROC 0.7785 (base 0.5810 / 0.7165). 전처리는 step2_split.prepare_features 그대로(전체 데이터 fit).
+2026-12-17 실행 결과: holdout PR-AUC 0.6934 / ROC 0.7785 (base 0.5810 / 0.7165). 전처리는 step0_baseline.prepare_features 그대로(전체 데이터 fit).
 이력 새 피처 2개는 processed/transfer_snd_extra.parquet, 없으면 processed/transfer_sndv2_features.parquet(같은 두 열)을 쓴다.
-부트스트랩: python code/bootstrap_dev.py results/holdout/holdout_lgbm_base_customer_time_pred.csv results/holdout/holdout_lgbm_hist8_customer_time_pred.csv
+부트스트랩: python code/step4_bootstrap.py results/holdout/holdout_lgbm_base_customer_time_pred.csv results/holdout/holdout_lgbm_hist8_customer_time_pred.csv
 """
 
 import sys, json; sys.path.insert(0, 'code')
 import numpy as np, pandas as pd
-import step1_shortcut as S1, tune_highamount as T
+import step1_shortcut as S1, step4_tune as T
 from sklearn.metrics import average_precision_score as AP, roc_auc_score as ROC
 OUT = sys.argv[1]
 P_HIST8 = {'subsample': 0.9, 'reg_lambda': 1.0, 'reg_alpha': 0, 'num_leaves': 63, 'n_estimators': 100, 'min_child_samples': 10, 'max_depth': -1, 'learning_rate': 0.1, 'colsample_bytree': 1.0}

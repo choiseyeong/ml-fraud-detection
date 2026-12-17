@@ -5,8 +5,8 @@ from sklearn.metrics import roc_auc_score
 from sklearn.model_selection import GroupShuffleSplit
 from common import HIGH_AMOUNT_THRESHOLD, load_split
 from features import V2_COLS
-from exp_by_type import segment_masks
-import exp_c as E
+from step3_card_by_type import segment_masks
+import step3_exp_common as E
 
 OUT, STAGES = sys.argv[1], sys.argv[2:]
 SPLITS_ALL = ["official", "customer", "time", "customer_time"]

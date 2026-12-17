@@ -1,9 +1,9 @@
 """이체 고액 구간(>= 200만 원) 실험 + 유형별 재현율 (담당: B)
 
-exp_highamount_train.py를 팀 확정 모델로 다시 돌리고, 같은 점수로 이상거래 유형별 재현율까지 낸다.
+step1_highamount_train.py를 팀 확정 모델로 다시 돌리고, 같은 점수로 이상거래 유형별 재현율까지 낸다.
   - 이체 이상거래는 100% 거래금액 >= 200만 원 → 고액 구간 안에서는 "200만 원 이상이면 이상" 규칙이 아무것도 못 가름
   - 모델: common.get_baseline_models()의 LGBM (n_estimators=100, max_delta_step=1, 불균형 처리 없음), 시드 42
-    (예전 exp_highamount*.py 결과는 balanced LGBM이라 이 파일 결과로 대체)
+    (예전 step1_highamount*.py 결과는 balanced LGBM이라 이 파일 결과로 대체)
 
 학습 2가지 (평가는 둘 다 dev 중 고액 구간만)
   전체 학습   : train 전체
@@ -30,9 +30,9 @@ exp_highamount_train.py를 팀 확정 모델로 다시 돌리고, 같은 점수�
 holdout은 열지 않는다 (train, dev만 읽음). 공유 로그(experiment_log.csv)에는 쓰지 않는다.
 
 실행 (code 폴더에서):
-  ..\\venv\\Scripts\\python.exe exp_transfer_by_type.py
-  ..\\venv\\Scripts\\python.exe exp_transfer_by_type.py --splits official
-  ..\\venv\\Scripts\\python.exe exp_transfer_by_type.py --sample-frac 0.05   (빠른 확인용, 최종 숫자에 쓰지 말 것)
+  ..\\venv\\Scripts\\python.exe step3_transfer_by_type.py
+  ..\\venv\\Scripts\\python.exe step3_transfer_by_type.py --splits official
+  ..\\venv\\Scripts\\python.exe step3_transfer_by_type.py --sample-frac 0.05   (빠른 확인용, 최종 숫자에 쓰지 말 것)
 유형 구성 보정 (adjust)
   이체는 이상거래가 소수 계좌에 몰려 있어서, 고객 단위 분할(customer_time)의 dev는 유형 구성이 official과 다르다
   (고액 dev에서 3번 분할 10% → 23%, 4·7번 없음). 팀 결정대로 다시 분할하지 않고, 평가에서 구성 차이를 보정한다.
@@ -53,7 +53,7 @@ holdout은 열지 않는다 (train, dev만 읽음). 공유 로그(experiment_log
   results/step1_transfer_highamount_scores.csv   dev 고액 구간 거래별 점수 (보정 계산용)
   results/step1_transfer_highamount_adjusted.csv 유형 구성 보정 지표
 
-  ..\\venv\\Scripts\\python.exe exp_transfer_by_type.py --adjust-only   (저장된 점수로 보정만 다시 계산)
+  ..\\venv\\Scripts\\python.exe step3_transfer_by_type.py --adjust-only   (저장된 점수로 보정만 다시 계산)
 
 튜닝 확인 (--tune-check)
   "이력 효과(C → D-amt 등)가 모델이 가벼워서(나무 100개 기본값) 생긴 결과가 아닌가"를 확인한다.
@@ -61,7 +61,7 @@ holdout은 열지 않는다 (train, dev만 읽음). 공유 로그(experiment_log
   - dev에서 설정을 고르지 않는다. 미리 정한 설정 5개(TUNE_CONFIGS)를 모든 조건에 똑같이 적용하고,
     설정마다 조건 간 차이(이력 효과)가 남는지만 본다. max_delta_step=1은 모든 설정에 고정
   - 결과: results/step1_transfer_tunecheck.csv (다른 결과 파일은 건드리지 않음)
-  ..\\venv\\Scripts\\python.exe exp_transfer_by_type.py --tune-check
+  ..\\venv\\Scripts\\python.exe step3_transfer_by_type.py --tune-check
 """
 from __future__ import annotations
 

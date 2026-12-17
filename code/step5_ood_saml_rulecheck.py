@@ -1,15 +1,15 @@
 """
 SAML-D 이력 8개의 규칙 의존 점검 — 담당: D
 
-d_ood_saml.py(방법 재현)에서 오른 성능이 "이력 피처가 SAML-D 생성 규칙을 다시 담아서"인지 확인한다.
+step5_ood_saml.py(방법 재현)에서 오른 성능이 "이력 피처가 SAML-D 생성 규칙을 다시 담아서"인지 확인한다.
 AI-Hub에서 쓴 판정 기준(보고서 4.3)을 그대로 적용한다.
   ① 단독 판별력 : 피처 하나의 ROC-AUC (방향 무관), 전체와 자금세탁 유형(Laundering_type)별   — train
   ③ 값 순도     : 20개 분위 구간(+결측) 중 자금세탁 비율이 90% 이상이거나 0%인 구간이 있는가     — train
   분해          : 단일 피처(M1) → 깊이 3 트리(M3) → hist8 전체(M4),
                   피처 하나씩 제거 / 단독 판별력 순으로 누적 제거했을 때 PR-AUC                 — test (선택 없이 진단만)
-모델 설정은 d_ood_saml.py와 같음 (AI-Hub hist8 최고 설정 50번). SAML-D에서 고르는 것은 없음.
+모델 설정은 step5_ood_saml.py와 같음 (AI-Hub hist8 최고 설정 50번). SAML-D에서 고르는 것은 없음.
 
-실행 (code/ 에서): python d_ood_saml_rulecheck.py     # 약 15분
+실행 (code/ 에서): python step5_ood_saml_rulecheck.py     # 약 15분
 산출물: results/ood_saml_rulecheck_{single,purity,type,decomp}.csv
 """
 from __future__ import annotations
@@ -22,7 +22,7 @@ from sklearn.metrics import average_precision_score, roc_auc_score
 from sklearn.tree import DecisionTreeClassifier
 
 from common import RESULTS_DIR, SEED, get_tuning_lgbm, split_by_customer_and_time
-from d_ood_saml import CAT, CSV, HIST8, LGBM_BEST, NUM, load
+from step5_ood_saml import CAT, CSV, HIST8, LGBM_BEST, NUM, load
 
 N_JOBS = 32
 N_BINS = 20
