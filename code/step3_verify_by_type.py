@@ -3,8 +3,8 @@ import sys
 import numpy as np, pandas as pd
 from sklearn.metrics import average_precision_score, roc_auc_score
 from common import HIGH_AMOUNT_THRESHOLD, load_split, recall_at_fpr
-from exp_by_type import segment_masks
-import exp_c as E
+from step3_card_by_type import segment_masks
+import step3_exp_common as E
 
 OUT, STAGES = sys.argv[1], sys.argv[2:]
 H1 = ["snd_n_past", "snd_is_new_receiver", "snd_time_since_last", "snd_count_same_day", "snd_count_7d"]

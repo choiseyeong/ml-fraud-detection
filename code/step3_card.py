@@ -4,8 +4,8 @@ import sys
 import numpy as np, pandas as pd
 from common import load_split
 from features import V2_COLS
-from exp_by_type import segment_masks
-import exp_c as E
+from step3_card_by_type import segment_masks
+import step3_exp_common as E
 
 OUT = sys.argv[1]
 TYPES = ["03", "17", "09", "05"]

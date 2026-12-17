@@ -40,7 +40,7 @@
   type_recall : train 전체로 조건 A / C / D-ratio / D-amt 학습 → dev 전체 평가.
                 임곗값은 dev 전체에서 오탐률 0.1%·1%가 되는 점수로 정하고, 이상거래를 유형 코드별로 나눠 재현율을 센다.
                 → results/step1_type_recall_card.csv
-  seg17       : seg17(가맹점누적 구간 3) 안에서의 성능. 이체 고액 실험(exp_highamount_train.py)과 같은 방식.
+  seg17       : seg17(가맹점누적 구간 3) 안에서의 성능. 이체 고액 실험(step1_highamount_train.py)과 같은 방식.
                 학습 2가지(train 전체 / train 중 seg17만) × 조건 A / B / C / D-ratio / D-amt → dev 중 seg17만 평가.
                 임곗값은 seg17 dev 안에서 정하고, 구간 안 이상거래(17번·03번 등)를 유형별로도 나눠 본다.
                 → results/step1_seg17_card.csv, results/step1_seg17_type_card.csv
@@ -54,11 +54,11 @@
 holdout은 열지 않는다 (train, dev만 읽음). 공유 로그(experiment_log.csv)에는 쓰지 않는다.
 
 실행 (code 폴더에서):
-  ..\\venv\\Scripts\\python.exe exp_by_type.py --stages segments
-  ..\\venv\\Scripts\\python.exe exp_by_type.py --stages type_recall seg17
-  ..\\venv\\Scripts\\python.exe exp_by_type.py --stages seg17b
-  ..\\venv\\Scripts\\python.exe exp_by_type.py --stages seg03
-  ..\\venv\\Scripts\\python.exe exp_by_type.py --stages type_recall seg17 --sample-frac 0.05   (빠른 확인용, 최종 숫자에 쓰지 말 것)
+  ..\\venv\\Scripts\\python.exe step3_card_by_type.py --stages segments
+  ..\\venv\\Scripts\\python.exe step3_card_by_type.py --stages type_recall seg17
+  ..\\venv\\Scripts\\python.exe step3_card_by_type.py --stages seg17b
+  ..\\venv\\Scripts\\python.exe step3_card_by_type.py --stages seg03
+  ..\\venv\\Scripts\\python.exe step3_card_by_type.py --stages type_recall seg17 --sample-frac 0.05   (빠른 확인용, 최종 숫자에 쓰지 말 것)
 """
 from __future__ import annotations
 

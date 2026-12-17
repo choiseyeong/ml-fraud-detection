@@ -1,7 +1,7 @@
 """
 최종 프로토콜에서 후보 모델 비교 (이체 고액 구간) — 담당: D
 
-프로토콜 (tune_highamount.py와 같음, 11/25 팀 결정)
+프로토콜 (step4_tune.py와 같음, 11/25 팀 결정)
   데이터   : 이체, 거래금액 >= 200만 원 거래만 학습·평가 (피처는 전체 거래로 먼저 계산)
   조건     : base  = 이체 기본 피처에서 거래금액만 제외, 이력 없음
              hist8 = base + 보내는 쪽 이력 8개 (C의 선별 9개에서 snd_amount_ratio 제외)
@@ -11,18 +11,18 @@
   지표     : PR-AUC(기준선 = dev 이상 비율), ROC-AUC, 구간 내 오탐률 10%·1% 재현율, 유형별 재현율(오탐률 10%)
   유의성   : dev에서 LGBM 대비 PR-AUC 차이 paired bootstrap 500회
 
-모델 (튜닝 없음 — 팀 고정 설정 또는 기본값. LGBM·RF 튜닝은 tune_highamount.py 담당)
+모델 (튜닝 없음 — 팀 고정 설정 또는 기본값. LGBM·RF 튜닝은 step4_tune.py 담당)
   LR       : common.get_baseline_models()["LR"]. 이력 피처는 결측 -1 후 train 기준 표준화
   DT_shallow, DT_full : common.get_baseline_models()
   RF       : common.get_tuning_rf() (팀 고정: 300그루, class_weight=balanced)
   LGBM     : common.get_tuning_lgbm() (팀 고정: max_delta_step=1) + deterministic, force_col_wise
   CatBoost : 기본값 (iterations=1000), random_seed
-  결측     : LGBM·CatBoost는 NaN 그대로, 나머지는 -1 (step1_shortcut.py·tune_highamount.py와 같음)
+  결측     : LGBM·CatBoost는 NaN 그대로, 나머지는 -1 (step1_shortcut.py·step4_tune.py와 같음)
   seed     : 무작위성이 있는 RF·CatBoost는 seed 3개(42, 0, 1) 평균과 표준편차
 
 실행 (code/ 에서):
-    python d_model_compare.py
-    python d_model_compare.py --models LGBM RF --skip-cv
+    python step4_model_compare.py
+    python step4_model_compare.py --models LGBM RF --skip-cv
 
 산출물 (프로젝트 results/):
     d_model_compare_cv.csv        모델 × 조건 × 폴드 PR-AUC
@@ -44,7 +44,7 @@ from sklearn.metrics import average_precision_score, roc_auc_score
 
 from common import (HIGH_AMOUNT_THRESHOLD, PROCESSED_DIR, RESULTS_DIR, SEED, get_baseline_models, get_group_kfold,
                     get_tuning_lgbm, get_tuning_rf, load_split)
-from step2_split import prepare_features
+from step0_baseline import prepare_features
 
 OUT = RESULTS_DIR
 KIND = "transfer"

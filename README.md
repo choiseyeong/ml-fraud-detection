@@ -76,32 +76,32 @@ python preprocess.py                 # 원본 CSV → processed/*_raw.parquet
 python make_splits.py                # 분할 4종 × train/dev/holdout 인덱스 (전처리를 다시 하면 --force)
 
 # 2. 이력 피처 캐시
-python c_prepare.py --names snd sndv2   # 보내는 쪽 이력 (hist8의 재료)
+python step3_feature_cache.py --names snd sndv2   # 보내는 쪽 이력 (hist8의 재료)
 
 # 3. 본 실험 (보고서 5장 순서)
-python step2_split.py                                   # 5.1 모델 비교 (LR·RF·LightGBM)
+python step0_baseline.py                                   # 5.1 모델 비교 (LR·RF·LightGBM)
 python step0_lgbm_imbalance.py                          # 5.1 LightGBM 불균형 대응 조합 비교
 python step1_shortcut.py --kind both --split official   # 5.2 규칙 의존 피처 분해
-python step2_split_stable.py                            # 5.3 기준 모델로 분할 4종 비교
-python exp_transfer_by_type.py                          # 5.3~5.4 유형 구성 보정, 이체 유형별 재현율
-python exp_by_type.py                                   # 5.4 카드 유형별 구간 분석
+python step2_split.py                            # 5.3 기준 모델로 분할 4종 비교
+python step3_transfer_by_type.py                          # 5.3~5.4 유형 구성 보정, 이체 유형별 재현율
+python step3_card_by_type.py                                   # 5.4 카드 유형별 구간 분석
 
 # 4. 튜닝과 신뢰구간 (5.5): model ∈ {lgbm, rf}, cond ∈ {base, hist8}
 python step4_rf_default.py                              # RF 고정 설정(class_weight) 결정
-python tune_highamount.py --model lgbm --cond hist8 --n-iter 100 \
+python step4_tune.py --model lgbm --cond hist8 --n-iter 100 \
     --extra-features ../processed/transfer_sndv2_features.parquet
-python bootstrap_dev.py ../results/tune_lgbm_base_customer_time_dev_pred.csv \
+python step4_bootstrap.py ../results/tune_lgbm_base_customer_time_dev_pred.csv \
                         ../results/tune_lgbm_hist8_customer_time_dev_pred.csv
 
 # 5. 최종 모델 holdout 평가 (5.6, 모델 확정 후 한 번만)
-python holdout_final.py ../results/holdout
+python step4_holdout.py ../results/holdout
 
 # 6. 외부 데이터 SAML-D (5.7)
-python d_ood_transfer.py             # 전이 평가: AI-Hub 학습 → SAML-D 적용
-python d_ood_saml.py                 # 방법 재현: SAML-D에서 base vs hist8
+python step5_ood_transfer.py             # 전이 평가: AI-Hub 학습 → SAML-D 적용
+python step5_ood_saml.py                 # 방법 재현: SAML-D에서 base vs hist8
 ```
 
-holdout은 실험 중에는 열지 않고, 최종 모델이 확정된 뒤 `holdout_final.py`로 한 번만 평가한다.
+holdout은 실험 중에는 열지 않고, 최종 모델이 확정된 뒤 `step4_holdout.py`로 한 번만 평가한다.
 
 ## 코드 설명
 
@@ -118,40 +118,40 @@ holdout은 실험 중에는 열지 않고, 최종 모델이 확정된 뒤 `holdo
 
 | 파일 | 보고서 | 하는 일 |
 |---|---|---|
-| `step2_split.py` | 5.1 | 모델 4종 × 분할 비교 (`prepare_features`: 모델 입력 생성, 다른 스크립트가 공통 사용) |
+| `step0_baseline.py` | 5.1 | 모델 4종 × 분할 비교 (`prepare_features`: 모델 입력 생성, 다른 스크립트가 공통 사용) |
 | `step0_lgbm_imbalance.py` | 5.1 | LightGBM 불균형 대응 8조합(max_delta_step × balanced × SMOTE) 비교 |
 | `step1_shortcut.py` | 5.2 | M1~M5 단계별 분해, 피처 단독 성능·누적 제거, 규칙 의존 피처 판정 |
-| `step2_split_stable.py` | 5.3 | 기준 모델(max_delta_step=1)로 분할 4종 성능 비교 (표 5-7 보정 전) |
-| `exp_transfer_by_type.py` | 5.3, 5.4 | 이체 고액 구간 실험, 유형 구성 보정, 유형별 재현율 |
-| `exp_by_type.py` | 5.4 | 카드 유형별 구간(09·17·03번) 분석 |
+| `step2_split.py` | 5.3 | 기준 모델(max_delta_step=1)로 분할 4종 성능 비교 (표 5-7 보정 전) |
+| `step3_transfer_by_type.py` | 5.3, 5.4 | 이체 고액 구간 실험, 유형 구성 보정, 유형별 재현율 |
+| `step3_card_by_type.py` | 5.4 | 카드 유형별 구간(09·17·03번) 분석 |
 | `step4_rf_default.py` | 5.5 | RF 고정 설정 결정 (class_weight None vs balanced, 표 5-18 기본 설정) |
-| `tune_highamount.py` | 5.5 | LightGBM·RF × base·hist8 튜닝 (계좌 단위 5-fold, 후보 100개), dev 평가·예측 저장 |
-| `bootstrap_dev.py` | 5.5, 5.6 | 두 조건 차이의 95% 신뢰구간 (거래·계좌 단위 부트스트랩 2,000회) |
-| `holdout_final.py` | 5.6 | 최종 모델 holdout 1회 평가 |
-| `d_ood_transfer.py` | 5.7 | 전이 평가: AI-Hub에서 학습한 모델을 SAML-D에 학습 없이 적용 |
-| `d_ood_saml.py` | 5.7 | 방법 재현: SAML-D에서 base vs hist8 (LightGBM·RF) |
+| `step4_tune.py` | 5.5 | LightGBM·RF × base·hist8 튜닝 (계좌 단위 5-fold, 후보 100개), dev 평가·예측 저장 |
+| `step4_bootstrap.py` | 5.5, 5.6 | 두 조건 차이의 95% 신뢰구간 (거래·계좌 단위 부트스트랩 2,000회) |
+| `step4_holdout.py` | 5.6 | 최종 모델 holdout 1회 평가 |
+| `step5_ood_transfer.py` | 5.7 | 전이 평가: AI-Hub에서 학습한 모델을 SAML-D에 학습 없이 적용 |
+| `step5_ood_saml.py` | 5.7 | 방법 재현: SAML-D에서 base vs hist8 (LightGBM·RF) |
 
 ### 보조 검증
 
 | 파일 | 보고서 | 하는 일 |
 |---|---|---|
-| `exp_highamount.py`, `exp_highamount_train.py` | 5.2 | 고액 구간 평가, 전체 학습 vs 고액만 학습 비교 |
-| `check_new_receiver.py` | 5.4 | `snd_is_new_receiver` 제거·단독 추가 점검 |
-| `check_snd_v2.py` | 4.5 | `make_sender_features_v2`를 느린 참조 구현과 비교 검증 |
-| `d_model_compare.py` | 5.5 | 최종 프로토콜에서 후보 모델 비교 |
-| `d_ood_saml_rulecheck.py` | 5.7 | SAML-D 이력 피처의 규칙 의존 점검 |
-| `d_ood_saml_control.py` | 5.7 | SAML-D 생성 신호 통제 실험 (계좌 안 판별, 새 수신처 구간) |
-| `verify_b.py` | 5.4 | 카드 유형·이체 고액 결과 독립 재현 |
+| `step1_highamount.py`, `step1_highamount_train.py` | 5.2 | 고액 구간 평가, 전체 학습 vs 고액만 학습 비교 |
+| `step3_check_new_receiver.py` | 5.4 | `snd_is_new_receiver` 제거·단독 추가 점검 |
+| `step3_check_snd_v2.py` | 4.5 | `make_sender_features_v2`를 느린 참조 구현과 비교 검증 |
+| `step4_model_compare.py` | 5.5 | 최종 프로토콜에서 후보 모델 비교 |
+| `step5_ood_saml_rulecheck.py` | 5.7 | SAML-D 이력 피처의 규칙 의존 점검 |
+| `step5_ood_saml_control.py` | 5.7 | SAML-D 생성 신호 통제 실험 (계좌 안 판별, 새 수신처 구간) |
+| `step3_verify_by_type.py` | 5.4 | 카드 유형·이체 고액 결과 독립 재현 |
 
 ### 이력 피처 탐색 (4.5, 5.4)
 
 | 파일 | 하는 일 |
 |---|---|
-| `c_prepare.py` | 이력 피처 캐시 생성 (`processed/transfer_{snd,sndv2,rcv}_features.parquet`) |
-| `exp_c.py` | 이력 피처 실험 공통 함수 |
-| `c_link_features.py` | 계좌 연결(lnk_) 피처 |
+| `step3_feature_cache.py` | 이력 피처 캐시 생성 (`processed/transfer_{snd,sndv2,rcv}_features.parquet`) |
+| `step3_exp_common.py` | 이력 피처 실험 공통 함수 |
+| `step3_link_features.py` | 계좌 연결(lnk_) 피처 |
 | `run_c_*.py` | 묶음별 추가 효과(받는 쪽·계좌 연결·받는 쪽 확장), 보내는 쪽 피처 선택, 이력 계산 범위 비교 등 |
-| `plot_c.py`, `plot_c_supp.py` | 이력 피처 실험 그래프 |
+| `step3_plot.py`, `step3_plot_supp.py` | 이력 피처 실험 그래프 |
 
 ## 결과 파일 (results/)
 
@@ -175,6 +175,6 @@ holdout은 실험 중에는 열지 않고, 최종 모델이 확정된 뒤 `holdo
 | 파일 | 만드는 스크립트 |
 |---|---|
 | `step0_lgbm_imbalance.csv` | `step0_lgbm_imbalance.py` |
-| `step2_split_stable.csv` | `step2_split_stable.py` |
+| `step2_split_stable.csv` | `step2_split.py` |
 | `step4_rf_default.csv` | `step4_rf_default.py` |
-| `tune_lgbm_base_customer_time_*.csv` | `tune_highamount.py --model lgbm --cond base` |
+| `tune_lgbm_base_customer_time_*.csv` | `step4_tune.py --model lgbm --cond base` |

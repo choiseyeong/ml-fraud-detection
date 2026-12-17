@@ -1,8 +1,8 @@
 """C 실험 (로컬 전용, experiment_log 기록 안 함). holdout은 읽지 않는다.
 
 이체: 거래금액 >= 200만 (common.filter_high_amount) 안에서 학습·평가.
-카드: B의 구간(exp_by_type.segment_masks: seg17, seg09, seg03) 안에서 학습·평가.
-피처는 전체 데이터로 먼저 계산(c_prepare 캐시)한 뒤 구간으로 자른다.
+카드: B의 구간(step3_card_by_type.segment_masks: seg17, seg09, seg03) 안에서 학습·평가.
+피처는 전체 데이터로 먼저 계산(step3_feature_cache 캐시)한 뒤 구간으로 자른다.
 모델: common.get_baseline_models()["LGBM"] (n_estimators=100, max_delta_step=1).
 지표: PR-AUC, ROC-AUC, recall@FPR1%(구간 전체), 유형별 recall@구간 안 FPR10%/5%
       (임계값 = 구간 dev 정상 거래 점수 기준), 조건 차이는 paired bootstrap 500.
@@ -14,8 +14,8 @@ from scipy import sparse
 from sklearn.base import clone
 from sklearn.metrics import average_precision_score, roc_auc_score
 from common import PROCESSED_DIR, HIGH_AMOUNT_THRESHOLD, filter_high_amount, get_baseline_models, load_split, recall_at_fpr
-from step2_split import prepare_features, TRANSFER_NUMERIC, TRANSFER_CATEGORICAL, CARD_NUMERIC, CARD_CATEGORICAL
-import c_prepare
+from step0_baseline import prepare_features, TRANSFER_NUMERIC, TRANSFER_CATEGORICAL, CARD_NUMERIC, CARD_CATEGORICAL
+import step3_feature_cache
 
 SPLITS = ["official", "customer_time"]
 FPRS = [(0.10, "r@fpr10"), (0.05, "r@fpr5")]
@@ -59,7 +59,7 @@ class Data:
         t = t.fillna("정상"); t[raw["이상거래여부"] == 0] = "정상"
         self.typ = t.to_numpy()
         self.raw = raw
-        self.extra = {nm: c_prepare.get(kind, nm, raw=raw) for nm in
+        self.extra = {nm: step3_feature_cache.get(kind, nm, raw=raw) for nm in
                       (["snd", "sndv2", "rcv", "flow"] if kind == "transfer" else ["snd", "sndv2"])}
 
     def matrix(self, rows, base_drop=(), extra_cols=()):

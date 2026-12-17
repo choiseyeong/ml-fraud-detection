@@ -5,22 +5,22 @@ OOD 검증 (SAML-D): AI-Hub와 같은 절차로 '기본 vs 기본 + 이력 8개'
   분할   : common.split_by_customer_and_time (보내는 계좌 기준, 처음 보는 계좌의 미래 거래만 평가)
            고를 것이 없으므로 test 전체로 한 번 평가
   모델   : AI-Hub customer_time 튜닝 최고 설정을 그대로 사용 (SAML-D에서는 튜닝하지 않음)
-           LGBM = common.get_tuning_lgbm() + tune_highamount.py와 같은 고정값 + 최고 설정 (base 74번, hist8 50번). 범주·결측 그대로
+           LGBM = common.get_tuning_lgbm() + step4_tune.py와 같은 고정값 + 최고 설정 (base 74번, hist8 50번). 범주·결측 그대로
            RF   = common.get_tuning_rf() + 최고 설정 (base 34번, hist8 53번). 결측 -1, 범주 원핫
   조건   : base  = SAML-D 기본 피처, 금액 제외
            hist8 = base + 이력 8개 (팀 함수로 계산, processed/saml_hist8_features.parquet)
            +금액 = 위 두 조건에 Amount 추가 (참고용, RF 설정은 짝 조건 것 사용)
   고액 필터 없음 : SAML-D에는 200만 원 같은 금액 경계가 없음
   제외   : Laundering_type(정답 누출), 계좌 번호, 날짜(시간 분할 기준)
-  부트스트랩: bootstrap_dev.py와 같은 방식 (짝지은 비교, 2,000회, 거래 단위 + 계좌 단위, PR·ROC)
+  부트스트랩: step4_bootstrap.py와 같은 방식 (짝지은 비교, 2,000회, 거래 단위 + 계좌 단위, PR·ROC)
              test가 커서 sklearn 대신 '뽑힌 횟수 = 가중치'로 계산 (실행 때 sklearn 값과 일치 확인)
 
 준비: SAML-D.csv(Kaggle "SAML-D")를 ood/ 에 둔다. 이력 파일이 없으면 처음 실행 때 만든다 (약 4분)
 
 실행 (code/ 에서):
-  python d_ood_saml.py                 # 학습 + 평가 + 부트스트랩 (RF 포함 약 45분)
-  python d_ood_saml.py --models LGBM   # LGBM만 다시 학습 (저장된 RF 예측은 유지) + 부트스트랩
-  python d_ood_saml.py --boot-only     # 저장된 예측으로 부트스트랩만
+  python step5_ood_saml.py                 # 학습 + 평가 + 부트스트랩 (RF 포함 약 45분)
+  python step5_ood_saml.py --models LGBM   # LGBM만 다시 학습 (저장된 RF 예측은 유지) + 부트스트랩
+  python step5_ood_saml.py --boot-only     # 저장된 예측으로 부트스트랩만
 산출물: processed/saml_hist8_features.parquet, processed/ood_saml_pred.parquet (거래별 예측, 깃 제외)
         results/ood_saml_{metrics,type,boot}.csv
 """
@@ -142,7 +142,7 @@ class Ranked:
 
 
 def bootstrap(y, acct, P, pairs, n_boot, seed):
-    """bootstrap_dev.py와 같은 방식: 짝지은 비교, 거래 단위·계좌 단위, 95% 구간 = 2.5·97.5% 분위수."""
+    """step4_bootstrap.py와 같은 방식: 짝지은 비교, 거래 단위·계좌 단위, 95% 구간 = 2.5·97.5% 분위수."""
     R = {k: Ranked(y, s) for k, s in P.items()}
     for k, r in R.items():                                          # sklearn 값과 일치 확인
         pr, roc = r(np.ones(len(y)))

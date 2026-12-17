@@ -9,7 +9,7 @@ from sklearn.metrics import average_precision_score
 from sklearn.model_selection import GroupKFold, GroupShuffleSplit
 from common import HIGH_AMOUNT_THRESHOLD, get_baseline_models, load_split
 from features import V2_COLS
-import exp_c as E
+import step3_exp_common as E
 
 OUT = sys.argv[1]; TOL = 0.005
 D = E.Data("transfer"); raw = D.raw

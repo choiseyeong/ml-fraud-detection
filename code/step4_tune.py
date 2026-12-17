@@ -44,14 +44,14 @@ hist8 피처 준비
 실행 (code 폴더에서, 팀 venv)
   # 사전 조건: 세영의 common.py(get_group_kfold, get_tuning_* 등이 들어간 버전)를 pull 해 둘 것
   # 0) 동작·시간 확인: 기본 설정 1회 학습 → dev 점수 출력 (두 사람이 같은 숫자가 나오는지 맞춰 볼 때도 사용)
-  ..\\venv\\Scripts\\python.exe tune_highamount.py --model lgbm --cond base --check
+  ..\\venv\\Scripts\\python.exe step4_tune.py --model lgbm --cond base --check
   # 1) 후보 1개를 교차 검증까지 돌려 1회 시간 측정
-  ..\\venv\\Scripts\\python.exe tune_highamount.py --model lgbm --cond base --n-iter 1
+  ..\\venv\\Scripts\\python.exe step4_tune.py --model lgbm --cond base --n-iter 1
   # 2) 파일럿 (발표 전): 후보 앞 10개
-  ..\\venv\\Scripts\\python.exe tune_highamount.py --model lgbm --cond base --n-iter 10
-  ..\\venv\\Scripts\\python.exe tune_highamount.py --model lgbm --cond hist8 --n-iter 10
+  ..\\venv\\Scripts\\python.exe step4_tune.py --model lgbm --cond base --n-iter 10
+  ..\\venv\\Scripts\\python.exe step4_tune.py --model lgbm --cond hist8 --n-iter 10
   # 3) 본 튜닝 (발표 후): 같은 명령에 --n-iter만 늘림. 이미 끝난 후보는 건너뛰고 이어서 돌림
-  ..\\venv\\Scripts\\python.exe tune_highamount.py --model lgbm --cond base --n-iter 30
+  ..\\venv\\Scripts\\python.exe step4_tune.py --model lgbm --cond base --n-iter 30
 
   --sample-frac 0.05 : 코드 확인용 축소 실행 (결과 파일 이름에 _sample이 붙음, 최종 숫자에 쓰지 말 것)
 
@@ -62,7 +62,7 @@ hist8 피처 준비
   tune_{model}_{cond}_{split}_dev_pred.csv 고른 설정의 dev 고액 구간 거래별 예측 점수 (12/15 추가, 부트스트랩용)
   tune_{model}_{cond}_{split}_check_dev_pred.csv  --check(기본 설정)의 거래별 예측 점수 (12/15 추가)
     열: row(transfer_raw.parquet 행 번호), account(보내는 계좌), y(정답), type(이상거래 유형), score(예측 점수)
-    → bootstrap_dev.py로 두 조건(예: base vs hist8)의 차이에 95% 구간을 붙인다
+    → step4_bootstrap.py로 두 조건(예: base vs hist8)의 차이에 95% 구간을 붙인다
 공유 로그(experiment_log.csv)에는 쓰지 않는다.
 
 이미 튜닝을 끝낸 조합에 예측 파일만 추가하려면 (12/15)
@@ -93,7 +93,7 @@ try:                                                   # 세영(A)의 튜닝 공
 except ImportError as e:
     raise ImportError("common.py에 튜닝 공통 함수(get_group_kfold, get_tuning_rf 등)가 없습니다. "
                       "세영의 common.py 최신본을 pull 한 뒤 다시 실행하세요.") from e
-from exp_transfer_by_type import load_transfer_cols, overall_metrics, type_rows
+from step3_transfer_by_type import load_transfer_cols, overall_metrics, type_rows
 
 KIND = "transfer"
 EASY = ["거래금액"]

@@ -12,8 +12,8 @@
   고액만 학습하면 ②는 더 이상 "200만 원 이상인가"가 아니라 "이 사람 평소보다 얼마나 큰가"만 알려 줌
 
 실행 (code 폴더에서):
-  python exp_highamount_train.py official
-  python exp_highamount_train.py customer_time
+  python step1_highamount_train.py official
+  python step1_highamount_train.py customer_time
 결과: results/step1_highamount_train_transfer_{split}.csv
 """
 import sys

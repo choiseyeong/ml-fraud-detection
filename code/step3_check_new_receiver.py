@@ -1,13 +1,13 @@
 """snd_is_new_receiver 제거 점검 (B)
 
 이체 2번(신규수신처)의 상승이 '처음 보내는 상대' 피처 하나에서만 나오는지 확인한다.
-tune_highamount.py와 같은 데이터·모델(고액 구간, customer_time, LGBM 기본 설정)에서
+step4_tune.py와 같은 데이터·모델(고액 구간, customer_time, LGBM 기본 설정)에서
 이력 묶음만 바꿔 dev 고액 구간 지표와 유형별 재현율(오탐률 10%)을 비교한다.
 holdout은 열지 않는다. 결과 파일은 쓰지 않고 화면에만 출력한다.
 
 실행 (code 폴더에서)
-  ..\\venv\\Scripts\\python.exe check_new_receiver.py
-  ..\\venv\\Scripts\\python.exe check_new_receiver.py --hist8   # C의 새 피처 2개 파일이 있을 때
+  ..\\venv\\Scripts\\python.exe step3_check_new_receiver.py
+  ..\\venv\\Scripts\\python.exe step3_check_new_receiver.py --hist8   # C의 새 피처 2개 파일이 있을 때
 """
 from __future__ import annotations
 
@@ -22,8 +22,8 @@ from scipy import sparse
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from common import HIGH_AMOUNT_THRESHOLD, PROCESSED_DIR, load_split          # noqa: E402
-from exp_transfer_by_type import load_transfer_cols, overall_metrics, type_rows  # noqa: E402
-import tune_highamount as th                                                  # noqa: E402
+from step3_transfer_by_type import load_transfer_cols, overall_metrics, type_rows  # noqa: E402
+import step4_tune as th                                                  # noqa: E402
 
 NEW = "snd_is_new_receiver"
 

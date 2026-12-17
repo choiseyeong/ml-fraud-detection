@@ -4,7 +4,7 @@ import sys, time
 import numpy as np, pandas as pd
 from common import HIGH_AMOUNT_THRESHOLD, load_split
 from features import V2_COLS
-import exp_c as E
+import step3_exp_common as E
 
 OUT = sys.argv[1]
 STAGES = sys.argv[2:] or ["repro", "task1", "task3"]

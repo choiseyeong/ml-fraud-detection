@@ -31,7 +31,7 @@ from scipy import sparse
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # python -I 실행 대비
 
 from common import PROCESSED_DIR, RESULTS_DIR, SEED, evaluate, load_split
-from step2_split import prepare_features
+from step0_baseline import prepare_features
 
 from lightgbm import LGBMClassifier
 from sklearn.metrics import f1_score, roc_curve

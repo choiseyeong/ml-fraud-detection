@@ -6,7 +6,7 @@ from sklearn.model_selection import GroupShuffleSplit
 from common import HIGH_AMOUNT_THRESHOLD, PROCESSED_DIR, load_split
 from preprocess import to_common_format
 from features import make_sender_features, make_sender_features_v2, V2_COLS
-import exp_c as E
+import step3_exp_common as E
 OUT = sys.argv[1]
 D = E.Data("transfer"); raw = D.raw
 hi = raw["거래금액"].to_numpy() >= HIGH_AMOUNT_THRESHOLD
