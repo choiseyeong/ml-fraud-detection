@@ -1,0 +1,9 @@
+﻿model,cond,split,threshold,type,count,detected,recall
+rf,hist8,customer_time,fpr1%,2_신규수신처,255,45,0.17647058823529413
+rf,hist8,customer_time,fpr1%,3_분할,99,0,0.0
+rf,hist8,customer_time,fpr1%,1_패턴변화,83,11,0.13253012048192772
+rf,hist8,customer_time,fpr1%,5_입금후당일인출,2,0,0.0
+rf,hist8,customer_time,fpr10%,2_신규수신처,255,159,0.6235294117647059
+rf,hist8,customer_time,fpr10%,3_분할,99,7,0.0707070707070707
+rf,hist8,customer_time,fpr10%,1_패턴변화,83,23,0.27710843373493976
+rf,hist8,customer_time,fpr10%,5_입금후당일인출,2,0,0.0
