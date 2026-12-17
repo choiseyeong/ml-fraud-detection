@@ -1,0 +1,13 @@
+﻿data,feature,median,p90,nan_share
+AI-Hub train 고액,snd_count_7d,4.0,67.0,0.0
+AI-Hub train 고액,snd_n_past,227.0,4201.0,0.0
+AI-Hub train 고액,snd_time_since_last,30.0,432.0,0.017562305295950157
+AI-Hub train 고액,snd_is_new_receiver,1.0,1.0,0.0
+AI-Hub train 고액,snd_hour_dev,1.7020534670173078,5.898014467419172,0.017562305295950157
+AI-Hub train 고액,snd_count_ratio_7d_30d,0.9306930693069307,1.7142857142857142,0.08761682242990654
+SAML-D test,snd_count_7d,7.0,96.0,0.0
+SAML-D test,snd_n_past,253.0,481.0,0.0
+SAML-D test,snd_time_since_last,6.0,96.0,0.03139479955627976
+SAML-D test,snd_is_new_receiver,0.0,0.0,0.0
+SAML-D test,snd_hour_dev,5.2365785289581375,9.0,0.03139479955627976
+SAML-D test,snd_count_ratio_7d_30d,1.5454545454545454,4.0,0.06428635878709389
