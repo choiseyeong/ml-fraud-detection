@@ -168,7 +168,7 @@ def load_hist(exp, extra_path) -> tuple[np.ndarray, np.ndarray, list[str]]:
 
 def prepare(split: str, cond: str, model: str, sample_frac: float | None, extra_path):
     from step1_shortcut import Step1, stratified_subsample
-    args = SimpleNamespace(split=split, stages=["m5"], seeds=[SEED], balanced=False,
+    args = SimpleNamespace(split=split, stages=["m6"], seeds=[SEED], balanced=False,
                            sample_frac=sample_frac, easy=EASY, models=["LGBM"], topk=6,
                            ablation_model="LGBM", easy_single_ap=0.5, easy_drop=0.01)
     exp = Step1(KIND, args)

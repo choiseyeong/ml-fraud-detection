@@ -124,7 +124,7 @@ holdout은 실험 중에는 열지 않고, 최종 모델이 확정된 뒤 `step4
 |---|---|---|
 | `step0_baseline.py` | 5.1 | 모델 3종 × 분할 비교 (`prepare_features`: 모델 입력 생성, 다른 스크립트가 공통 사용) |
 | `step0_lgbm_imbalance.py` | 5.1 | LightGBM 불균형 대응 8조합(max_delta_step × balanced × SMOTE) 비교 |
-| `step1_shortcut.py` | 5.2 | M1~M4 단계별 분해, 피처 단독 성능·누적 제거, 규칙 의존 피처 판정 |
+| `step1_shortcut.py` | 5.2 | M1~M5 단계별 분해, 피처 단독 성능·누적 제거, 규칙 의존 피처 판정 |
 | `step2_split.py` | 5.3 | 기준 모델(max_delta_step=1)로 분할 4종 성능 비교 (표 5-8 보정 전) |
 | `step3_transfer_by_type.py` | 5.3, 5.4 | 이체 고액 구간 실험, 유형 구성 보정, 유형별 재현율 |
 | `step3_card_by_type.py` | 5.2 | 카드 유형별 구간(09·17·03번) 분석 |

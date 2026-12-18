@@ -3,9 +3,9 @@ STEP 1: 쉬운 피처 분석 - 질문 ① (담당: B)
 
 이상거래를 쉽게 가르는 피처는 무엇이고, 빼면 성능이 얼마나 달라지는지 확인한다.
   m1: 피처 하나씩의 구분 능력 순위    m2: 단순 if 규칙 (depth 1·2)
-  m3: 기준 모델 3개 (LR, RF, LGBM)    ablation: 상위 피처 빼기
-  m4: 쉬운 피처 제외 + RF, LGBM
-  m5: 보내는 쪽 이력 피처(C의 make_sender_features) 추가 - 전체+이력 / 쉬운 피처 제외+이력
+  m3: 얕은 결정 트리 (DT_shallow)     m4: 기준 모델 3개 (LR, RF, LGBM)
+  ablation: 상위 피처 빼기            m5: 쉬운 피처 제외 + RF, LGBM
+  m6: 보내는 쪽 이력 피처(C의 make_sender_features) 추가 - 전체+이력 / 쉬운 피처 제외+이력
       / 쉬운 피처 제외+이력(금액은 상대값만) / 쉬운 피처 제외+이력(금액 파생 이력 제외)
 
 입력·모델은 A와 동일: step0_baseline.prepare_features, common.get_baseline_models, load_split
@@ -22,6 +22,7 @@ import pandas as pd
 from scipy import sparse
 from sklearn.base import clone
 from sklearn.metrics import average_precision_score, roc_auc_score, roc_curve
+from sklearn.tree import DecisionTreeClassifier, export_text
 
 from common import (PROCESSED_DIR, RESULTS_DIR, evaluate, get_baseline_models,
                     load_split, log_experiment)
@@ -30,7 +31,7 @@ from step0_baseline import (CARD_CATEGORICAL, CARD_NUMERIC, TRANSFER_CATEGORICAL
 
 WHO = "B"
 FEATURE_SET = "all_v1"                       # A의 step0_baseline.py와 같은 피처 세트 이름
-STAGES = ["m1", "m2", "m3", "ablation", "m4", "m5"]
+STAGES = ["m1", "m2", "m3", "m4", "ablation", "m5", "m6"]
 # 쉬운 피처(금액)를 뺀 조건에서 금액 정보가 이력 피처로 다시 들어오는지 보기 위한 목록
 AMOUNT_DERIVED = ["snd_amount_ratio", "snd_amount_zscore", "snd_avg_amount_7d", "snd_std_amount_30d"]
 # 금액 파생 중 절대값(이것과 상대값이 함께 있으면 현재 금액을 거의 다시 계산할 수 있음)
@@ -109,41 +110,6 @@ def stratified_subsample(pos, y, frac, seed):
 
 
 # ---------------------------------------------------------------------------
-# M2 단순 규칙 (if 규칙의 임계값 찾기)
-# ---------------------------------------------------------------------------
-def best_cut(Z, y):
-    """이상·정상을 가장 잘 나누는 (열, 임계값). 기준 = 양쪽 지니 불순도의 가중합이 최소. 나눌 수 없으면 None."""
-    best, n, total = None, len(y), y.sum()
-    if total == 0 or total == n:
-        return None
-    for j in range(Z.shape[1]):
-        v, inv = np.unique(Z[:, j], return_inverse=True)
-        if len(v) < 2:
-            continue
-        nl = np.cumsum(np.bincount(inv))[:-1].astype(float)                    # 임계값 이하 행 수
-        pl = np.cumsum(np.bincount(inv, weights=y))[:-1]                       # 그중 이상거래 수
-        nr, pr = n - nl, total - pl
-        imp = 2 * (pl * (nl - pl) / nl + pr * (nr - pr) / nr)
-        k = int(np.argmin(imp))
-        if best is None or imp[k] < best[2]:
-            best = (j, (v[k] + v[k + 1]) / 2, imp[k])
-    return best
-
-
-def fit_rule(Ztr, ytr, Zdv, names, depth, indent=""):
-    """depth 단계 if 규칙. dev 점수 = 규칙으로 나뉜 칸의 학습셋 이상거래 비율. 반환: (점수, 규칙 설명)."""
-    cut = best_cut(Ztr, ytr) if depth else None
-    if cut is None:
-        return np.full(len(Zdv), ytr.mean()), [f"{indent}이상거래 비율 {ytr.mean():.4f} ({len(ytr):,}행)"]
-    j, thr, _ = cut
-    s, lines = np.empty(len(Zdv)), []
-    for sign, tr, dv in [("<=", Ztr[:, j] <= thr, Zdv[:, j] <= thr), (">", Ztr[:, j] > thr, Zdv[:, j] > thr)]:
-        s[dv], sub = fit_rule(Ztr[tr], ytr[tr], Zdv[dv], names, depth - 1, indent + "    ")
-        lines += [f"{indent}{names[j]} {sign} {thr:.4f} 이면"] + sub
-    return s, lines
-
-
-# ---------------------------------------------------------------------------
 # 실험 묶음
 # ---------------------------------------------------------------------------
 class Step1:
@@ -168,7 +134,7 @@ class Step1:
         self.Xtr, self.Xdv, self.ytr, self.ydv = X[tr], X[dv], y[tr], y[dv]
         self.btr, self.bdv = base.iloc[tr].reset_index(drop=True), base.iloc[dv].reset_index(drop=True)
         self.hist_names = None
-        if "m5" in args.stages:
+        if "m6" in args.stages:
             snd = load_sender_features(df, kind)
             self.hist_names = list(snd.columns)
             H = snd.to_numpy(np.float32)
@@ -176,6 +142,9 @@ class Step1:
         print(f"  학습 {len(tr):,}행 (이상 {self.ytr.mean():.3%}) / 개발 {len(dv):,}행 (이상 {self.ydv.mean():.3%})")
 
         self.models = get_baseline_models(balanced=args.balanced)
+        # M3 규칙 확인용 얕은 트리 (모델 비교 후보는 아님)
+        self.models["DT_shallow"] = DecisionTreeClassifier(
+            max_depth=3, class_weight="balanced" if args.balanced else None, random_state=42)
         missing = [m for m in MODEL_ORDER if m not in self.models]
         if missing:
             print(f"  [warn] 사용할 수 없는 모델: {missing} (lightgbm 설치 확인)")
@@ -263,7 +232,6 @@ class Step1:
 
     # ---- M2: 단순 규칙 ----
     def stage_m2(self):
-        """1단계: 상위 피처 1개의 위험도 임계값 하나. 2단계: 상위 2개로 나눈 뒤 양쪽을 한 번 더 나눔."""
         self._need_ranking()
         top = self.ranking[:2]
         trans = {c: self.single_transform(c) for c in top}
@@ -272,16 +240,14 @@ class Step1:
             Ztr = np.column_stack([trans[c][0] for c in used])
             Zdv = np.column_stack([trans[c][1] for c in used])
             t = time.time()
-            s_dv, rules = fit_rule(Ztr, self.ytr, Zdv, [f"{c}_위험도" for c in used], depth)
-            self.record("M2", f"rule_step{depth}", "+".join(used), "-", s_dv, len(used), time.time() - t)
-            lines.append(f"## {depth}단계 규칙: {used}")
-            lines += rules + [""]
-            if depth == 1:
+            clf = DecisionTreeClassifier(max_depth=depth, random_state=42).fit(Ztr, self.ytr)
+            self.record("M2", f"rule_depth{depth}", "+".join(used), "-",
+                        clf.predict_proba(Zdv)[:, 1], len(used), time.time() - t)
+            lines.append(f"## depth {depth}: {used}")
+            lines.append(export_text(clf, feature_names=[f"{c}_위험도" for c in used], decimals=4))
+            thr = clf.tree_.threshold[0]
+            if depth == 1 and thr != -2:
                 c = used[0]
-                cut = best_cut(Ztr, self.ytr)
-                if cut is None:
-                    continue
-                thr = cut[1]
                 _, _, table, binned = trans[c]
                 if not binned:
                     vals = ["결측" if k == -1e18 else k for k in table[table > thr].index]
@@ -292,13 +258,21 @@ class Step1:
                                  f"(구간이 여러 개면 범위 안에 정상 구간도 섞일 수 있음)\n")
         (RESULTS_DIR / f"step1_rules_{self.kind}_{self.args.split}.txt").write_text("\n".join(lines), encoding="utf-8")
 
-    # ---- M3: 기준 모델 3개 (A와 동일) ----
+    # ---- M3: 얕은 트리 (깊이 3) ----
     def stage_m3(self):
+        clf, s, n, sec = self.fit_score("DT_shallow", seed=42)
+        self.record("M3", "DT_shallow", FEATURE_SET, "-", s, n, sec, "규칙 확인용")
+        text = export_text(clf, feature_names=self.feature_names, decimals=4)
+        with open(RESULTS_DIR / f"step1_rules_{self.kind}_{self.args.split}.txt", "a", encoding="utf-8") as f:
+            f.write(f"\n## M3 DT_shallow (depth 3), 전체 피처 (수치는 표준화된 값)\n{text}")
+
+    # ---- M4: 기준 모델 3개 (A와 동일) ----
+    def stage_m4(self):
         for name in [m for m in MODEL_ORDER if m in self.models and m in self.args.models]:
             seeds = self.args.seeds if name in SEED_DEPENDENT else ["-"]
             for seed in seeds:
                 clf, s, n, sec = self.fit_score(name, seed=42 if seed == "-" else seed)
-                m = self.record("M3", name, FEATURE_SET, seed, s, n, sec)
+                m = self.record("M4", name, FEATURE_SET, seed, s, n, sec)
                 self.base_score[(name, seed)] = m["pr_auc"]
                 if name == "RF" and self.importance is None:
                     imp = clf.feature_importances_
@@ -310,7 +284,7 @@ class Step1:
         name, seed = self.args.ablation_model, self.args.seeds[0]
         if (name, seed) not in self.base_score:
             _, s, n, sec = self.fit_score(name, seed=seed)
-            self.base_score[(name, seed)] = self.record("M3", name, FEATURE_SET, seed, s, n, sec)["pr_auc"]
+            self.base_score[(name, seed)] = self.record("M4", name, FEATURE_SET, seed, s, n, sec)["pr_auc"]
         base = self.base_score[(name, seed)]
         top = self.ranking[:min(self.args.topk, len(self.groups) - 1)]    # 피처가 하나는 남도록
         rows = []
@@ -338,27 +312,27 @@ class Step1:
             encoding="utf-8")
         print(f"  쉬운 피처 초안: {self.easy}  ({reason})")
 
-    # ---- M4: 쉬운 피처 제외 ----
-    def stage_m4(self):
+    # ---- M5: 쉬운 피처 제외 ----
+    def stage_m5(self):
         if self.easy is None:
             if self.args.easy:
                 self.easy = [c for c in self.args.easy if c in self.groups]
             else:
                 self.stage_ablation()
         if len(self.easy) >= len(self.groups):
-            print("  [warn] 쉬운 피처를 빼니 남는 피처가 없음 → M4 건너뜀")
+            print("  [warn] 쉬운 피처를 빼니 남는 피처가 없음 → M5 건너뜀")
             return
         for name in [m for m in ("RF", "LGBM") if m in self.models and m in self.args.models]:
             for seed in self.args.seeds:
                 _, s, n, sec = self.fit_score(name, self.easy, seed)
-                self.record("M4", name, f"{FEATURE_SET}-easy({len(self.easy)})", seed, s, n, sec, "+".join(self.easy))
+                self.record("M5", name, f"{FEATURE_SET}-easy({len(self.easy)})", seed, s, n, sec, "+".join(self.easy))
 
-    # ---- M5: 보내는 쪽 이력 피처 추가 (STEP 3 비교 조건 B·D 미리 보기) ----
-    def stage_m5(self):
+    # ---- M6: 보내는 쪽 이력 피처 추가 (STEP 3 비교 조건 B·D 미리 보기) ----
+    def stage_m6(self):
         easy = self.easy if self.easy is not None else (
             [c for c in self.args.easy if c in self.groups] if self.args.easy else None)
         if not easy:
-            print("  [warn] m5에는 --easy로 쉬운 피처 목록이 필요함 → M5 건너뜀")
+            print("  [warn] m6에는 --easy로 쉬운 피처 목록이 필요함 → M6 건너뜀")
             return
         hist_all = self.hist_names
         hist_no_amt = [h for h in hist_all if h not in AMOUNT_DERIVED]
@@ -373,13 +347,13 @@ class Step1:
             for seed in self.args.seeds:
                 for cond, removed, hist, label in conditions:
                     _, s, n, sec = self.fit_score(name, removed, seed, hist)
-                    self.record("M5", name, label, seed, s, n, sec, f"조건{cond}: " + "+".join(easy))
+                    self.record("M6", name, label, seed, s, n, sec, f"조건{cond}: " + "+".join(easy))
 
     # ---- 그림 ----
     def plot(self):
         panels = [p for p in [
             ("피처 하나만 썼을 때 PR-AUC (M1)", pd.Series(self.single_ap)) if self.single_ap else None,
-            ("RF 불순도 중요도, 원래 열 단위 합 (M3)", self.importance) if self.importance is not None else None,
+            ("RF 불순도 중요도, 원래 열 단위 합 (M4)", self.importance) if self.importance is not None else None,
         ] if p is not None]
         if not panels:
             return
@@ -427,7 +401,7 @@ def parse_args():
     ap.add_argument("--sample-frac", type=float, default=None, help="빠른 확인용 표본 비율 (예: 0.05)")
     ap.add_argument("--topk", type=int, default=6, help="피처 빼기에 쓸 M1 상위 피처 수")
     ap.add_argument("--models", nargs="+", choices=MODEL_ORDER, default=MODEL_ORDER,
-                    help="m3·m4에서 돌릴 모델 (예: --models LGBM). 기본은 전부")
+                    help="m4·m5에서 돌릴 모델 (예: --models LGBM). 기본은 전부")
     ap.add_argument("--ablation-model", default="LGBM", choices=MODEL_ORDER)
     ap.add_argument("--easy", nargs="+", default=None, help="쉬운 피처 직접 지정 (예: --easy 승인거래코드 일시불할부구분코드)")
     ap.add_argument("--easy-single-ap", type=float, default=0.5)

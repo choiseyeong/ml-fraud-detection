@@ -3,9 +3,9 @@ SAML-D 방법론 재현 (최종판) - AI-Hub와 같은 판정 논리로 규칙 �
 
 절차 (보고서 4.8.5, 5.7.4~5.7.8, 부록 A)
   - 피처 선정과 최종 평가를 분리: train을 다시 고객+시간으로 나눠(선정용 학습 fit / 선정용 검증 val)
-    M1~M4, 피처 빼기, 이력 판정은 fit→val에서만, test는 최종 평가에만 사용
+    M1~M5, 피처 빼기, 이력 판정은 fit→val에서만, test는 최종 평가에만 사용
   - 기본 피처와 이력 피처에 같은 판정 기준(아래)을 적용
-  - M3과 피처 빼기 LGBM의 입력을 같게(범주 원핫 + 숫자 표준화, step1_shortcut.py와 같음)
+  - M4와 피처 빼기 LGBM의 입력을 같게(범주 원핫 + 숫자 표준화, step1_shortcut.py와 같음)
   - 모델 설정은 AI-Hub 튜닝 최고 설정 그대로 (SAML-D에서 튜닝하지 않음)
 준비: SAML-D.csv(Kaggle "SAML-D")를 ood/ 에 둔다. 이력 파일이 없으면 처음 실행 때 만든다 (약 4분)
 
@@ -45,11 +45,11 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 from sklearn.metrics import average_precision_score, roc_auc_score
+from sklearn.tree import DecisionTreeClassifier, export_text
 
 from common import (PROCESSED_DIR, PROJECT_ROOT, RESULTS_DIR, SEED, get_baseline_models, get_tuning_lgbm, get_tuning_rf,
                     split_by_customer_and_time)
 from features import make_sender_features, make_sender_features_v2
-from step1_shortcut import fit_rule
 
 CSV = PROJECT_ROOT / "ood" / "SAML-D.csv"
 HIST_FILE = PROCESSED_DIR / "saml_hist8_features.parquet"
@@ -218,9 +218,10 @@ def generation_link(df, y, tr, feats):
     return pd.DataFrame(rows, columns=["feature", "type", "n_type", "region", "type_share", "normal_share", "border"])
 
 
-def rule_stats(score, yv):
-    """규칙으로 나뉜 칸(같은 점수)별 val 거래 수·자금세탁 수·정밀도·재현율."""
-    g = pd.DataFrame({"rule_score": score, "y": yv}).groupby("rule_score")["y"].agg(["size", "sum"])
+def leaf_stats(tree, Xv, yv, names):
+    """트리 잎별 val 거래 수·자금세탁 수·정밀도·재현율."""
+    leaf = tree.apply(Xv)
+    g = pd.DataFrame({"leaf": leaf, "y": yv}).groupby("leaf")["y"].agg(["size", "sum"])
     g["precision"] = g["sum"] / g["size"]
     g["recall"] = g["sum"] / yv.sum()
     return g.reset_index().sort_values("precision", ascending=False)
@@ -405,30 +406,37 @@ def stage_select():
     order = single["feature"].tolist()
     log("[기본 M1]\n" + single.round(4).to_string(index=False))
 
-    m2, lines = [], []
+    m23, lines = [], []
     for depth, used in [(1, order[:1]), (2, order[:2])]:
         Zf = np.column_stack([risk[c][0] for c in used])
         Zv = np.column_stack([risk[c][1] for c in used])
-        p, rules = fit_rule(Zf, yf, Zv, [f"{c}_위험도" for c in used], depth)
-        m2.append({"stage": f"M2 {depth}단계 규칙", "features": "+".join(used), "pr_auc": pr(yv, p), "roc_auc": roc_auc_score(yv, p)})
-        lines.append(f"## M2 {depth}단계 규칙 ({' + '.join(used)}의 fit 기준 위험도)\n" + "\n".join(rules))
+        t = DecisionTreeClassifier(max_depth=depth, random_state=SEED).fit(Zf, yf)
+        p = t.predict_proba(Zv)[:, 1]
+        m23.append({"stage": f"M2 깊이 {depth}", "features": "+".join(used), "pr_auc": pr(yv, p), "roc_auc": roc_auc_score(yv, p)})
+        lines.append(f"## M2 깊이 {depth} ({' + '.join(used)}의 fit 기준 위험도)\n"
+                     + export_text(t, feature_names=[f"{c}_위험도" for c in used], decimals=5))
         for c in used:                                              # 위험도 → 실제 값 대응
             k = pd.DataFrame({"v": df[c].iloc[fit].astype(str).to_numpy(), "r": risk[c][0]}).groupby("v")["r"].first()
             if len(k) <= 30:
                 lines.append(f"  {c} 값별 위험도: " + ", ".join(f"{i}={v:.5f}" for i, v in k.sort_values(ascending=False).items()))
-        ls = rule_stats(p, yv)
-        lines.append("  val 칸별 거래·자금세탁·정밀도·재현율\n" + ls.round(5).to_string(index=False) + "\n")
+        ls = leaf_stats(t, Zv, yv, used)
+        lines.append("  val 잎별 거래·자금세탁·정밀도·재현율\n" + ls.round(5).to_string(index=False) + "\n")
     Z, group = onehot(df, FEATS10, fit)
     cols_all = [z for c in FEATS10 for z in group[c]]
-    save(pd.DataFrame(m2), "base_m2")
+    t3 = DecisionTreeClassifier(max_depth=3, random_state=SEED).fit(Z.iloc[fit][cols_all].to_numpy(), yf)
+    p = t3.predict_proba(Z.iloc[val][cols_all].to_numpy())[:, 1]
+    m23.append({"stage": "M3 깊이 3 트리", "features": "기본 10개", "pr_auc": pr(yv, p), "roc_auc": roc_auc_score(yv, p)})
+    lines.append("## M3 깊이 3 트리 (숫자는 fit 기준 표준화 값)\n" + export_text(t3, feature_names=cols_all, decimals=4))
+    lines.append("  val 잎별\n" + leaf_stats(t3, Z.iloc[val][cols_all].to_numpy(), yv, cols_all).round(5).to_string(index=False))
+    save(pd.DataFrame(m23), "base_m23")
     (OUT / f"{TAG}_base_rules.txt").write_text("\n".join(lines), encoding="utf-8")
-    log("[기본 M2]\n" + pd.DataFrame(m2).round(4).to_string(index=False))
+    log("[기본 M2·M3]\n" + pd.DataFrame(m23).round(4).to_string(index=False))
 
-    m34 = []
+    m45 = []
     for nm in ["LR", "RF", "LGBM"]:
         p = fit_base_model(nm, Z, cols_all, fit, val, y)
-        m34.append({"stage": "M3", "model": nm, "removed": "", **metrics(yv, p)})
-        log(f"  M3 {nm} PR {m34[-1]['pr_auc']:.4f}")
+        m45.append({"stage": "M4", "model": nm, "removed": "", **metrics(yv, p)})
+        log(f"  M4 {nm} PR {m45[-1]['pr_auc']:.4f}")
 
     def score_base(cols):
         return fit_base_model("LGBM", Z, [z for c in cols for z in group[c]], fit, val, y)
@@ -442,8 +450,8 @@ def stage_select():
     log(f"[기본 판정] B 기준 {thr_b:.4f} → 규칙 의존: {easy}\n" + j_b.drop(columns=["B_gen_types", "A_regions"]).round(4).to_string(index=False))
     for nm in ["RF", "LGBM"]:
         p = fit_base_model(nm, Z, [z for c in base_final for z in group[c]], fit, val, y)
-        m34.append({"stage": "M4", "model": nm, "removed": "+".join(easy), **metrics(yv, p)})
-    save(pd.DataFrame(m34), "base_m34")
+        m45.append({"stage": "M5", "model": nm, "removed": "+".join(easy), **metrics(yv, p)})
+    save(pd.DataFrame(m45), "base_m45")
 
     # 조합 규칙: 지급 방식별 '그 지급 방식 정상 거래의 최대 금액 초과' (fit 기준)
     combo = []
@@ -485,6 +493,16 @@ def stage_select():
     simp = []
     x = df["snd_is_new_receiver"].to_numpy(float)[val]
     simp.append({"model": "새 수신처 여부만", "pr_auc": pr(yv, x), "roc_auc": roc_auc_score(yv, x)})
+    for nm, cols in [("이력만 깊이 3 트리", HIST8), ("base + 이력 깊이 3 트리", base_final + HIST8)]:
+        Xh = pd.get_dummies(df[cols], columns=[c for c in CAT if c in cols], dtype=np.float32).fillna(-1)
+        t = DecisionTreeClassifier(max_depth=3, random_state=SEED).fit(Xh.iloc[fit], yf)
+        p = t.predict_proba(Xh.iloc[val])[:, 1]
+        simp.append({"model": nm, "pr_auc": pr(yv, p), "roc_auc": roc_auc_score(yv, p)})
+        if nm == "이력만 깊이 3 트리":
+            (OUT / f"{TAG}_hist_rules.txt").write_text(
+                export_text(t, feature_names=list(Xh.columns), decimals=4) + "\n  val 잎별\n"
+                + leaf_stats(t, Xh.iloc[val], yv, list(Xh.columns)).round(5).to_string(index=False), encoding="utf-8")
+        del Xh
     p_b = tuned("LGBM", "base", df, base_final, fit, val, y)
     simp.append({"model": "base만 (LGBM 74번)", "pr_auc": pr(yv, p_b), "roc_auc": roc_auc_score(yv, p_b)})
 

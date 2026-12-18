@@ -19,7 +19,7 @@
           seg17 안에서도 금액이 쉬운 피처로 남아 있음 → 금액 조건까지 넣어 17번 규칙이 구간 안에서 완전히 쓸모없게 만든 구간
   구간끼리는 겹칠 수 있고, 구간 안에는 다른 유형의 이상거래도 섞여 있다.
 
-조건 (step1_shortcut.py의 m3·m4·m5와 같은 이름)
+조건 (step1_shortcut.py의 m4·m5·m6과 같은 이름)
   A       : 전체 피처, 이력 없음 (기준 모델)
   B       : 전체 피처 + 이력 ①②③
   C       : 쉬운 피처 4개 제외, 이력 없음
@@ -178,7 +178,7 @@ def stage_segments(df: pd.DataFrame, splits: list[str]) -> pd.DataFrame:
 # 모델 단계 공통
 # ---------------------------------------------------------------------------
 def conditions(exp, names: list[str]) -> list[tuple[str, tuple, list | None]]:
-    """조건 이름 → (이름, 뺄 원래 열, 붙일 이력 피처). step1_shortcut.stage_m5와 같은 정의."""
+    """조건 이름 → (이름, 뺄 원래 열, 붙일 이력 피처). step1_shortcut.stage_m6과 같은 정의."""
     from step1_shortcut import AMOUNT_DERIVED, AMOUNT_LEVEL
     hist_all = exp.hist_names
     table = {
@@ -318,7 +318,7 @@ def parse_args():
 def model_inputs(split: str, sample_frac: float | None, df: pd.DataFrame):
     """Step1 준비 + Step1이 실제로 쓴 train/dev 행 위치에 맞춘 유형 코드·구간 마스크."""
     from step1_shortcut import Step1, stratified_subsample
-    args = SimpleNamespace(split=split, stages=["m5"], seeds=[SEED], balanced=False,
+    args = SimpleNamespace(split=split, stages=["m6"], seeds=[SEED], balanced=False,
                            sample_frac=sample_frac, easy=EASY, models=["LGBM"], topk=6,
                            ablation_model="LGBM", easy_single_ap=0.5, easy_drop=0.01)
     exp = Step1(KIND, args)
