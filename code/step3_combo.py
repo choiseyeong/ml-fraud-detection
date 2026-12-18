@@ -2,11 +2,11 @@
 import sys
 import numpy as np, pandas as pd
 import matplotlib; matplotlib.use("Agg"); import matplotlib.pyplot as plt
-from common import HIGH_AMOUNT_THRESHOLD, load_split
+from common import HIGH_AMOUNT_THRESHOLD, load_split, out_dir, set_korean_font
 from features import V2_COLS
 import step3_exp_common as E
 
-OUT = sys.argv[1]
+OUT = out_dir(sys.argv)
 TYPES = ["1", "2", "3", "4", "5", "7"]
 D = E.Data("transfer")
 SND9 = [("snd", c) for c in D.extra["snd"].columns]
@@ -41,7 +41,8 @@ print(B[B.metric.isin(["pr_auc", "r@fpr1_all", "r@fpr10_all", "r@fpr10_t1", "r@f
       .to_string(index=False, float_format=lambda v: f"{v:+.3f}"))
 
 # 그래프: snd만 / rcv만 / 둘 다 / 전부
-plt.rcParams.update({"font.family": "AppleGothic", "axes.unicode_minus": False, "axes.spines.top": False,
+set_korean_font()
+plt.rcParams.update({"axes.spines.top": False,
                      "axes.spines.right": False, "figure.facecolor": "#fcfcfb", "axes.facecolor": "#fcfcfb",
                      "axes.grid": True, "axes.axisbelow": True, "grid.color": "#e4e3df"})
 PAL = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4"]

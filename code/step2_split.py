@@ -2,7 +2,7 @@
 STEP 2 재실행: 기준 모델(LGBM, max_delta_step=1)로 분할별 일반화 성능 검증
 (보고서 5.3, 표 5-7 "보정 전" 열)
 
-step0_baseline.py(모델 4종 비교)를 STEP 0에서 확정한 기준 모델로 다시 돌린 버전.
+step0_baseline.py(모델 3종 비교)를 STEP 0에서 확정한 기준 모델로 다시 돌린 버전.
 
 실험 설계:
     모델: LightGBM (max_delta_step=1, step0_lgbm_imbalance.py 확정)

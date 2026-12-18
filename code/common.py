@@ -14,7 +14,7 @@
     3. 분할 인덱스 저장/로드
     4. 평가 지표 (PR-AUC 중심)
     5. 실험 로그 (results/experiment_log.csv)
-    6. 기준 모델 (LR, DT, RF, LGBM)
+    6. 기준 모델 (LR, RF, LGBM)
     7. 튜닝용 공통 모델 (RF, LGBM)
     7-b. 튜닝 탐색 범위 (RF, LGBM param_dist)
     7-c. 튜닝 스코어 함수 (고액 구간 PR-AUC)
@@ -251,7 +251,7 @@ def evaluate(y_true, y_pred_proba) -> dict:
     """주요 평가 지표 계산.
 
     주 지표: PR-AUC (average_precision_score)
-    보조: ROC-AUC, Recall@FPR10%, Recall@FPR1%
+    보조: ROC-AUC, Recall@FPR10%, Recall@FPR1%, Recall@FPR0.1%
     """
     y_true = np.asarray(y_true)
     y_pred_proba = np.asarray(y_pred_proba)
@@ -260,6 +260,7 @@ def evaluate(y_true, y_pred_proba) -> dict:
         "roc_auc":         float(roc_auc_score(y_true, y_pred_proba)),
         "recall@fpr10%":   float(recall_at_fpr(y_true, y_pred_proba, 0.10)),
         "recall@fpr1%":    float(recall_at_fpr(y_true, y_pred_proba, 0.01)),
+        "recall@fpr0.1%":  float(recall_at_fpr(y_true, y_pred_proba, 0.001)),
     }
 
 
@@ -385,7 +386,12 @@ def log_experiment(row: dict, csv_path: Path = EXPERIMENT_LOG_PATH) -> None:
 
     df_new = pd.DataFrame([row], columns=EXPERIMENT_LOG_COLUMNS)
     if csv_path.exists():
-        df_new.to_csv(csv_path, mode="a", header=False, index=False)
+        with open(csv_path, encoding="utf-8-sig") as f:
+            same = f.readline().strip().split(",") == EXPERIMENT_LOG_COLUMNS
+        if same:
+            df_new.to_csv(csv_path, mode="a", header=False, index=False)
+        else:                                      # 열 구성이 다른 예전 로그에는 열 이름을 맞춰 붙임
+            pd.concat([pd.read_csv(csv_path), df_new]).to_csv(csv_path, index=False)
     else:
         df_new.to_csv(csv_path, mode="w", header=True, index=False)
 
@@ -400,7 +406,6 @@ def get_baseline_models(balanced: bool = False) -> dict:
     반환: {name: estimator} 딕셔너리
     """
     from sklearn.linear_model import LogisticRegression
-    from sklearn.tree import DecisionTreeClassifier
     from sklearn.ensemble import RandomForestClassifier
 
     cw = "balanced" if balanced else None
@@ -408,12 +413,6 @@ def get_baseline_models(balanced: bool = False) -> dict:
     models = {
         "LR": LogisticRegression(
             max_iter=1000, class_weight=cw, random_state=SEED, n_jobs=-1,
-        ),
-        "DT_shallow": DecisionTreeClassifier(
-            max_depth=3, class_weight=cw, random_state=SEED,
-        ),
-        "DT_full": DecisionTreeClassifier(
-            class_weight=cw, random_state=SEED,
         ),
         "RF": RandomForestClassifier(
             n_estimators=100, max_depth=15, class_weight=cw,
@@ -442,8 +441,8 @@ def get_tuning_rf(**overrides):
     """튜닝용 RF 공통 모델.
 
     고정 설정 (실험 04-v2, 거래금액 제외 + 고액만 학습 조건):
-        n_estimators=300  — 충분한 수 확보, 튜닝 후 수렴 확인 예정
-        class_weight=balanced — None 대비 고액 PR-AUC +0.001 (미미하나 손해 없음)
+        n_estimators=300  - 충분한 수 확보, 튜닝 후 수렴 확인 예정
+        class_weight=balanced - None 대비 고액 PR-AUC +0.001 (미미하나 손해 없음)
         random_state=42, n_jobs=-1
 
     튜닝 대상 파라미터는 overrides로 전달:
@@ -530,3 +529,25 @@ def tuning_score(y_true, y_proba, amounts) -> float:
     if mask.sum() == 0 or y_true[mask].sum() == 0:
         return 0.0
     return float(average_precision_score(y_true[mask], y_proba[mask]))
+
+
+# ============================================================
+# 8. 실행 도우미
+# ============================================================
+def out_dir(argv: list, default: str = "step3_explore", pos: int = 1) -> str:
+    """출력 폴더: 실행 인자가 있으면 그 경로, 없으면 results/<default>. 없는 폴더는 만든다."""
+    d = Path(argv[pos]) if len(argv) > pos else RESULTS_DIR / default
+    d.mkdir(parents=True, exist_ok=True)
+    return str(d)
+
+
+def set_korean_font() -> None:
+    """설치된 한글 글꼴을 matplotlib 기본 글꼴로 설정 (Windows·macOS·Linux)."""
+    import matplotlib.pyplot as plt
+    from matplotlib import font_manager
+    names = {f.name for f in font_manager.fontManager.ttflist}
+    for font in ["Malgun Gothic", "AppleGothic", "NanumGothic", "Noto Sans CJK KR"]:
+        if font in names:
+            plt.rcParams["font.family"] = font
+            break
+    plt.rcParams["axes.unicode_minus"] = False

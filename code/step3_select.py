@@ -1,17 +1,17 @@
 """할 일 1 마무리: 보내는 쪽 이력 피처 고르기 (이체 200만 원 이상, 기본 8개 고정). 로컬 전용.
 중요도와 세트 선택은 train 안에서만 (gain: train 전체 학습, 선택: train 안 고객 단위 3-fold 교차검증).
-고른 세트 규칙: 중요도 순으로 하나씩 더하며, 교차검증 PR-AUC가 19개 전부의 교차검증 값 − 0.005 이상이 되는 가장 작은 개수.
+고른 세트 규칙: 중요도 순으로 하나씩 더하며, 교차검증 PR-AUC가 19개 전부의 교차검증 값 - 0.005 이상이 되는 가장 작은 개수.
 """
 import sys
 import numpy as np, pandas as pd
 from sklearn.base import clone
 from sklearn.metrics import average_precision_score
 from sklearn.model_selection import GroupKFold, GroupShuffleSplit
-from common import HIGH_AMOUNT_THRESHOLD, get_baseline_models, load_split
+from common import HIGH_AMOUNT_THRESHOLD, get_baseline_models, load_split, out_dir
 from features import V2_COLS
 import step3_exp_common as E
 
-OUT = sys.argv[1]; TOL = 0.005
+OUT = out_dir(sys.argv); TOL = 0.005
 D = E.Data("transfer"); raw = D.raw
 hi = raw["거래금액"].to_numpy() >= HIGH_AMOUNT_THRESHOLD
 acct = raw["출금계좌일련번호"].astype(str).to_numpy()

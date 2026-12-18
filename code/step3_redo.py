@@ -6,9 +6,9 @@
 """
 import sys
 import numpy as np, pandas as pd
-from common import HIGH_AMOUNT_THRESHOLD, load_split
+from common import HIGH_AMOUNT_THRESHOLD, load_split, out_dir
 import step3_exp_common as E
-OUT = sys.argv[1]
+OUT = out_dir(sys.argv)
 BEH = ["snd_n_past", "snd_is_new_receiver", "snd_time_since_last", "snd_count_same_day", "snd_count_7d"]
 PAMT = ["snd_avg_amount_7d", "snd_std_amount_30d"]; REL = ["snd_amount_ratio", "snd_amount_zscore"]
 s = lambda cs: [("snd", c) for c in cs]

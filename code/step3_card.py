@@ -2,12 +2,12 @@
 from __future__ import annotations
 import sys
 import numpy as np, pandas as pd
-from common import load_split
+from common import load_split, out_dir
 from features import V2_COLS
 from step3_card_by_type import segment_masks
 import step3_exp_common as E
 
-OUT = sys.argv[1]
+OUT = out_dir(sys.argv)
 TYPES = ["03", "17", "09", "05"]
 D = E.Data("card")
 masks = {k: v.to_numpy() for k, v in segment_masks(D.raw).items()}

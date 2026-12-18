@@ -2,19 +2,19 @@
 실행 (저장소 최상위에서): python code/step4_holdout.py results/holdout
 먼저 dev를 재현해(PR-AUC 0.7094, ROC 0.7776) 같은 모델인지 확인하고, 맞을 때만 holdout을 연다. 설정은 고정, holdout은 한 번만.
 2026-12-17 실행 결과: holdout PR-AUC 0.6934 / ROC 0.7785 (base 0.5810 / 0.7165). 전처리는 step0_baseline.prepare_features 그대로(전체 데이터 fit).
-이력 새 피처 2개는 processed/transfer_snd_extra.parquet, 없으면 processed/transfer_sndv2_features.parquet(같은 두 열)을 쓴다.
+이력 새 피처 2개는 processed/transfer_sndv2_features.parquet에서 읽는다 (step3_feature_cache.py --names snd sndv2).
 부트스트랩: python code/step4_bootstrap.py results/holdout/holdout_lgbm_base_customer_time_pred.csv results/holdout/holdout_lgbm_hist8_customer_time_pred.csv
 """
 
 import sys, json; sys.path.insert(0, 'code')
 import numpy as np, pandas as pd
 import step1_shortcut as S1, step4_tune as T
+from common import out_dir
 from sklearn.metrics import average_precision_score as AP, roc_auc_score as ROC
-OUT = sys.argv[1]
+OUT = out_dir(sys.argv, 'holdout')
 P_HIST8 = {'subsample': 0.9, 'reg_lambda': 1.0, 'reg_alpha': 0, 'num_leaves': 63, 'n_estimators': 100, 'min_child_samples': 10, 'max_depth': -1, 'learning_rate': 0.1, 'colsample_bytree': 1.0}
 P_BASE = {'subsample': 0.7, 'reg_lambda': 0.1, 'reg_alpha': 0.1, 'num_leaves': 31, 'n_estimators': 200, 'min_child_samples': 5, 'max_depth': 10, 'learning_rate': 0.05, 'colsample_bytree': 0.9}
-EXTRA = T.PROCESSED_DIR / 'transfer_snd_extra.parquet'
-if not EXTRA.exists(): EXTRA = T.PROCESSED_DIR / 'transfer_sndv2_features.parquet'
+EXTRA = T.PROCESSED_DIR / 'transfer_sndv2_features.parquet'
 def metrics(y, p, types):
     neg = np.sort(p[y==0])[::-1]; t10 = neg[int(0.1*len(neg))]; t1 = neg[int(0.01*len(neg))]
     r = {'rows': len(y), 'fraud': int(y.sum()), 'baseline': float(y.mean()), 'pr_auc': AP(y,p), 'roc_auc': ROC(y,p),

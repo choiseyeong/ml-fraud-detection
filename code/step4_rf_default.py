@@ -1,5 +1,5 @@
 """
-STEP 4 준비: RF 공통 기본 설정 결정 — class_weight 비교 (거래금액 제외, 고액만 학습)
+STEP 4 준비: RF 공통 기본 설정 결정 - class_weight 비교 (거래금액 제외, 고액만 학습)
 (보고서 5.5, 표 5-18 "RF base 기본 설정 0.462" = balanced 결과)
 
 결정된 설정(n_estimators=300, class_weight="balanced")은 step4_tune.py의

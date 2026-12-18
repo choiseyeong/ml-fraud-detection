@@ -129,7 +129,7 @@ def _sorted_key(code: np.ndarray, t: np.ndarray, T: int) -> np.ndarray:
 def make_sender_features_v2(df: pd.DataFrame) -> pd.DataFrame:
     """sender 기준 추가 피처 (C 담당, v2). label 사용 안 함.
     과거 (C·D 규칙 3): time이 더 이른 거래 + 카드는 같은 time이어도 order가 작은 거래 (이체는 order=0이라 같은 time 제외).
-    window 피처(24h·72h·7d·30d)는 규칙 7대로 [t - w, t) — 현재 time과 같은 시각은 통째로 제외.
+    window 피처(24h·72h·7d·30d)는 규칙 7대로 [t - w, t) - 현재 time과 같은 시각은 통째로 제외.
 
     피처:
         쪼개기 송금
@@ -368,3 +368,64 @@ def make_receiver_features(df: pd.DataFrame) -> pd.DataFrame:
     out = out.sort_values("_row").drop(columns="_row")
     out.index = df.index                                     # 입력과 같은 index
     return out
+
+
+def make_flow_features(df: pd.DataFrame, window: str = "24h") -> pd.DataFrame:
+    """송금자 계좌로 '앞서 들어온 돈' 피처 (D 담당, 5번 유형 "거액 입금 후 당일 인출" 대응).
+
+    현재 거래의 sender 계좌가 과거에 receiver로 등장한(= 입금받은) 거래를 본다.
+    sender·receiver 값이 같은 계좌 번호 체계일 때만 의미 있음 (이체: 출금·입금계좌일련번호).
+
+    피처:
+        flow_in_n_past          과거 입금 받은 횟수 (전체 기간)
+        flow_in_n_same_day      당일 앞서 입금 받은 횟수
+        flow_in_sum_same_day    당일 앞서 입금 받은 금액 합계
+        flow_in_sum_24h         최근 24시간 [t-24h, t) 입금 금액 합계
+        flow_out_in_ratio_24h   현재 출금 금액 / 최근 24시간 입금 합계 (입금 없으면 NaN)
+        flow_time_since_last_in 직전 입금 이후 경과 시간 (시간, 입금 이력 없으면 NaN)
+
+    과거 = time이 더 이른 거래만 (같은 time은 제외, 카드 order 규칙은 적용하지 않는 보수적 방식).
+    입금이 없으면 개수·합계는 0, 비율·간격은 NaN (C·D 규칙 5).
+    """
+    n = len(df)
+    if n == 0:
+        return pd.DataFrame(index=df.index, columns=[
+            "flow_in_n_past", "flow_in_n_same_day", "flow_in_sum_same_day",
+            "flow_in_sum_24h", "flow_out_in_ratio_24h", "flow_time_since_last_in"], dtype=float)
+    codes, _ = pd.factorize(pd.concat([df["receiver"].astype(str), df["sender"].astype(str)],
+                                      ignore_index=True))
+    rc, sc = codes[:n].astype(np.int64), codes[n:].astype(np.int64)
+    w = pd.Timedelta(window) // pd.Timedelta("1s")
+    tt = df["time"].values.astype("datetime64[s]").astype(np.int64)
+    td = df["time"].dt.normalize().values.astype("datetime64[s]").astype(np.int64)
+    base = td.min() - w - 1                          # t - w, 당일 0시 모두 양수 → 다른 계좌로 넘어가지 않음
+    tt, td = tt - base, td - base
+    T = int(tt.max()) + 1
+
+    # 입금 이벤트 (계좌 = receiver) 를 (계좌, 시각) 순으로 정렬
+    in_key = rc * T + tt
+    o = np.argsort(in_key, kind="mergesort")
+    in_key, in_t, in_amt = in_key[o], tt[o], df["amount"].to_numpy(float)[o]
+    cs = np.concatenate([[0.0], np.cumsum(in_amt)])
+
+    # 질의 (계좌 = sender, 현재 시각)
+    acct0 = sc * T
+    lo_all = np.searchsorted(in_key, acct0, side="left")
+    hi = np.searchsorted(in_key, acct0 + tt, side="left")          # time < t
+    lo_day = np.searchsorted(in_key, acct0 + td, side="left")       # 당일 0시 이상
+    lo_w = np.searchsorted(in_key, acct0 + tt - w, side="left")     # t - window 이상
+
+    n_past = hi - lo_all
+    sum_w = cs[hi] - cs[lo_w]
+    last_t = np.where(n_past > 0, in_t[np.maximum(hi - 1, 0)], 0)
+    amount = df["amount"].to_numpy(float)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        out = pd.DataFrame({
+            "flow_in_n_past":          n_past,
+            "flow_in_n_same_day":      hi - lo_day,
+            "flow_in_sum_same_day":    cs[hi] - cs[lo_day],
+            "flow_in_sum_24h":         sum_w,
+            "flow_out_in_ratio_24h":   np.where(sum_w > 0, amount / sum_w, np.nan),
+            "flow_time_since_last_in": np.where(n_past > 0, (tt - last_t) / 3600.0, np.nan),
+        }, index=df.index)
+    return out.replace([np.inf, -np.inf], np.nan)

@@ -3,8 +3,10 @@ import sys
 import numpy as np, pandas as pd, matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-OUT = sys.argv[1]
-plt.rcParams.update({"font.family": "AppleGothic", "axes.unicode_minus": False, "axes.spines.top": False,
+from common import out_dir, set_korean_font
+OUT = out_dir(sys.argv)
+set_korean_font()
+plt.rcParams.update({"axes.spines.top": False,
                      "axes.spines.right": False, "axes.edgecolor": "#8a8984", "axes.labelcolor": "#52514e",
                      "xtick.color": "#52514e", "ytick.color": "#52514e", "figure.facecolor": "#fcfcfb",
                      "axes.facecolor": "#fcfcfb", "axes.grid": True, "axes.axisbelow": True,

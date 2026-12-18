@@ -148,7 +148,7 @@ def conditions(exp) -> list[tuple[str, tuple, list | None]]:
 def model_inputs(split: str, sample_frac: float | None, df: pd.DataFrame):
     """Step1 준비 + Step1이 실제로 쓴 train/dev 행 위치에 맞춘 유형 코드·고액 마스크."""
     from step1_shortcut import Step1, stratified_subsample
-    args = SimpleNamespace(split=split, stages=["m6"], seeds=[SEED], balanced=False,
+    args = SimpleNamespace(split=split, stages=["m5"], seeds=[SEED], balanced=False,
                            sample_frac=sample_frac, easy=EASY, models=["LGBM"], topk=6,
                            ablation_model="LGBM", easy_single_ap=0.5, easy_drop=0.01)
     exp = Step1(KIND, args)

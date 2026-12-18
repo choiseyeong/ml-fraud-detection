@@ -34,7 +34,7 @@ from common import PROCESSED_DIR, RESULTS_DIR, SEED, evaluate, load_split
 from step0_baseline import prepare_features
 
 from lightgbm import LGBMClassifier
-from sklearn.metrics import f1_score, roc_curve
+from sklearn.metrics import f1_score, precision_score, recall_score, roc_curve
 from imblearn.over_sampling import SMOTE
 
 
@@ -135,6 +135,8 @@ def run_dataset(dataset: str) -> pd.DataFrame:
 
             scores = evaluate(y_dev, y_proba)
             mf1 = minority_f1(y_dev, y_pred)
+            rec = recall_score(y_dev, y_pred, zero_division=0)
+            prec = precision_score(y_dev, y_pred, zero_division=0)
             r_fpr_1 = recall_at_fpr(y_dev, y_proba, 0.01)
             r_fpr_01 = recall_at_fpr(y_dev, y_proba, 0.001)
             elapsed = time.time() - t0
@@ -148,15 +150,14 @@ def run_dataset(dataset: str) -> pd.DataFrame:
                 "minority_f1": mf1,
                 "recall@fpr1%": r_fpr_1,
                 "recall@fpr0.1%": r_fpr_01,
-                "recall": scores["recall"],
-                "precision": scores["precision"],
-                "recall_top1%": scores["recall_top1"],
+                "recall": rec,
+                "precision": prec,
                 "elapsed_s": round(elapsed, 1),
             })
 
             print(f"  [{label}]  PR-AUC={scores['pr_auc']:.4f}  "
                   f"MinF1={mf1:.4f}  R@FPR1%={r_fpr_1:.4f}  "
-                  f"Prec={scores['precision']:.4f}  ({elapsed:.1f}s)"
+                  f"Prec={prec:.4f}  ({elapsed:.1f}s)"
                   + (f"  {smote_info}" if smote_info else ""))
 
         except Exception as e:
@@ -172,7 +173,6 @@ def run_dataset(dataset: str) -> pd.DataFrame:
                 "recall@fpr0.1%": np.nan,
                 "recall": np.nan,
                 "precision": np.nan,
-                "recall_top1%": np.nan,
                 "elapsed_s": np.nan,
             })
 

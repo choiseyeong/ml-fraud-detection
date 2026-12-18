@@ -1,0 +1,9 @@
+﻿feature,single_pr_auc_val,drop_one_delta,cumulative_step_drop,B_threshold,B_perf,B_gen,B_gen_border_only,B_gen_types,A_pos,A_zero,A_regions,A,B,rule_dependent
+snd_count_7d,0.0027229129031709,-0.0994169584001363,0.013969451898016,0.039025634886729714,False,False,False,,False,True,"(40.0, 77.0]: 0/311238 (기대 307)",True,False,True
+snd_n_past,0.0034475915674279,-0.0654376665533741,0.0624739053052214,0.039025634886729714,True,False,False,,False,False,,False,False,False
+snd_time_since_last,0.0042104953564418,-0.0146780135583802,0.0396207435287341,0.039025634886729714,True,False,False,,False,False,,False,False,False
+snd_is_new_receiver,0.0129739158661586,-0.220486022323673,0.220486022323673,0.039025634886729714,True,True,True,"Structuring(100% = 1, 정상 10.3%, 경계); Behavioural_Change_1(100% = 1, 정상 10.3%, 경계); Layered_Fan_Out(100% = 1, 정상 10.3%, 경계); Layered_Fan_In(100% = 1, 정상 10.3%, 경계); Cycle(100% = 1, 정상 10.3%, 경계); Fan_In(100% = 1, 정상 10.3%, 경계); Stacked Bipartite(100% = 1, 정상 10.3%, 경계); Behavioural_Change_2(100% = 1, 정상 10.3%, 경계); Over-Invoicing(100% = 1, 정상 10.3%, 경계); Deposit-Send(100% = 1, 정상 10.3%, 경계); Scatter-Gather(100% = 1, 정상 10.3%, 경계); Bipartite(100% = 1, 정상 10.3%, 경계); Gather-Scatter(100% = 1, 정상 10.3%, 경계); Single_large(100% = 1, 정상 10.3%, 경계); Fan_Out(100% = 1, 정상 10.3%, 경계)",False,False,,False,True,True
+snd_hour_dev,0.0012507943302546,0.0097966737676409,0.0009949240248303,0.039025634886729714,False,False,False,,False,False,,False,False,False
+snd_count_ratio_7d_30d,0.0024635518380339,-0.0483050471590326,0.0100590592643102,0.039025634886729714,False,False,False,,False,False,,False,False,False
+snd_avg_amount_7d,0.0028739306096056,-0.0231125234921057,0.0341646538834236,0.039025634886729714,False,False,False,,False,False,,False,False,False
+snd_std_amount_30d,0.0022513014211705,0.0042415666666578,0.0070303411179078,0.039025634886729714,False,False,False,,False,False,,False,False,False

@@ -1,24 +1,22 @@
 """
-최종 프로토콜에서 후보 모델 비교 (이체 고액 구간) — 담당: D
+최종 프로토콜에서 후보 모델 비교 (이체 고액 구간) - 담당: D
 
 프로토콜 (step4_tune.py와 같음, 11/25 팀 결정)
   데이터   : 이체, 거래금액 >= 200만 원 거래만 학습·평가 (피처는 전체 거래로 먼저 계산)
   조건     : base  = 이체 기본 피처에서 거래금액만 제외, 이력 없음
              hist8 = base + 보내는 쪽 이력 8개 (C의 선별 9개에서 snd_amount_ratio 제외)
-  평가 1   : 고객 단위 5-fold CV — customer_time train 고액 구간 안에서 common.get_group_kfold()
+  평가 1   : 고객 단위 5-fold CV - customer_time train 고액 구간 안에서 common.get_group_kfold()
              (그룹 = 출금계좌, 모든 모델·조건이 같은 폴드). 팀 튜닝의 선택 기준과 같은 지표(고액 PR-AUC)
   평가 2   : train 고액 전체로 학습 → dev 고액 구간 (official, customer_time). holdout은 열지 않음
   지표     : PR-AUC(기준선 = dev 이상 비율), ROC-AUC, 구간 내 오탐률 10%·1% 재현율, 유형별 재현율(오탐률 10%)
   유의성   : dev에서 LGBM 대비 PR-AUC 차이 paired bootstrap 500회
 
-모델 (튜닝 없음 — 팀 고정 설정 또는 기본값. LGBM·RF 튜닝은 step4_tune.py 담당)
+모델 (튜닝 없음 - 팀 고정 설정 또는 기본값. LGBM·RF 튜닝은 step4_tune.py 담당)
   LR       : common.get_baseline_models()["LR"]. 이력 피처는 결측 -1 후 train 기준 표준화
-  DT_shallow, DT_full : common.get_baseline_models()
   RF       : common.get_tuning_rf() (팀 고정: 300그루, class_weight=balanced)
   LGBM     : common.get_tuning_lgbm() (팀 고정: max_delta_step=1) + deterministic, force_col_wise
-  CatBoost : 기본값 (iterations=1000), random_seed
-  결측     : LGBM·CatBoost는 NaN 그대로, 나머지는 -1 (step1_shortcut.py·step4_tune.py와 같음)
-  seed     : 무작위성이 있는 RF·CatBoost는 seed 3개(42, 0, 1) 평균과 표준편차
+  결측     : LGBM은 NaN 그대로, 나머지는 -1 (step1_shortcut.py·step4_tune.py와 같음)
+  seed     : 무작위성이 있는 RF는 seed 3개(42, 0, 1) 평균과 표준편차
 
 실행 (code/ 에서):
     python step4_model_compare.py
@@ -57,24 +55,19 @@ HIST8 = [
 ]
 CONDS = {"base": [], "hist8": HIST8}
 SEEDS = [42, 0, 1]
-STOCHASTIC = {"RF", "CatBoost"}
-NAN_OK = {"LGBM", "CatBoost"}
+STOCHASTIC = {"RF"}
+NAN_OK = {"LGBM"}
 N_BOOT = 500
 FPRS = [(0.10, "r@fpr10"), (0.01, "r@fpr1")]
 
 
 def make_model(name: str, seed: int, n_jobs: int):
-    base = get_baseline_models()
-    if name in ("LR", "DT_shallow", "DT_full"):
-        m = clone(base[name])
-        return m.set_params(n_jobs=n_jobs) if name == "LR" else m
+    if name == "LR":
+        return clone(get_baseline_models()["LR"]).set_params(n_jobs=n_jobs)
     if name == "RF":
         return get_tuning_rf(random_state=seed, n_jobs=n_jobs)
     if name == "LGBM":
         return get_tuning_lgbm(deterministic=True, force_col_wise=True, n_jobs=n_jobs)
-    if name == "CatBoost":
-        from catboost import CatBoostClassifier
-        return CatBoostClassifier(random_seed=seed, verbose=0, thread_count=n_jobs, allow_writing_files=False)
     raise ValueError(name)
 
 
@@ -104,7 +97,8 @@ class Data:
         assert len(keep) == len(names) - 1, "거래금액 열을 찾지 못함"
         self.Xb = X.tocsr()[:, keep]
         hist = pd.concat([pd.read_parquet(PROCESSED_DIR / f"{KIND}_snd_features.parquet"),
-                          pd.read_parquet(PROCESSED_DIR / f"{KIND}_snd_extra.parquet")], axis=1)
+                          pd.read_parquet(PROCESSED_DIR / f"{KIND}_sndv2_features.parquet",
+                                          columns=["snd_hour_dev", "snd_count_ratio_7d_30d"])], axis=1)
         assert len(hist) == len(raw)
         self.H = hist[HIST8].to_numpy(np.float64)
         self.hi = raw[EASY].to_numpy() >= HIGH_AMOUNT_THRESHOLD
@@ -119,7 +113,7 @@ class Data:
         return r[self.hi[r]]
 
     def matrices(self, model, cond, tr, ev):
-        """학습·평가 행렬. 이력 결측은 LGBM·CatBoost NaN, 나머지 -1. LR은 이력 열을 train 기준 표준화."""
+        """학습·평가 행렬. 이력 결측은 LGBM NaN, 나머지 -1. LR은 이력 열을 train 기준 표준화."""
         Xtr, Xev = self.Xb[tr], self.Xb[ev]
         cols = CONDS[cond]
         if cols:
@@ -132,8 +126,6 @@ class Data:
                 Htr, Hev = (Htr - mu) / sd, (Hev - mu) / sd
             Xtr = sparse.hstack([Xtr, sparse.csr_matrix(Htr)], format="csr")
             Xev = sparse.hstack([Xev, sparse.csr_matrix(Hev)], format="csr")
-        if model == "CatBoost":
-            return Xtr.toarray(), Xev.toarray()
         return Xtr, Xev
 
 
@@ -154,7 +146,7 @@ def boot_diff(y, pa, pb, rng):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--models", nargs="+", default=["LR", "DT_shallow", "DT_full", "RF", "LGBM", "CatBoost"])
+    ap.add_argument("--models", nargs="+", default=["LR", "RF", "LGBM"])
     ap.add_argument("--splits", nargs="+", default=["official", "customer_time"])
     ap.add_argument("--cv-split", default="customer_time")
     ap.add_argument("--skip-cv", action="store_true")
