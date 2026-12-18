@@ -30,7 +30,7 @@ from step1_shortcut import AMOUNT_DERIVED, AMOUNT_LEVEL, MODEL_ORDER, Step1, rec
 THRESHOLD = 2_000_000
 split = sys.argv[1] if len(sys.argv) > 1 else "official"
 
-args = SimpleNamespace(split=split, stages=["m5"], seeds=[42], balanced=True, sample_frac=None,
+args = SimpleNamespace(split=split, stages=["m6"], seeds=[42], balanced=True, sample_frac=None,
                        easy=["거래금액"], models=MODEL_ORDER, topk=6, ablation_model="LGBM",
                        easy_single_ap=0.5, easy_drop=0.01)
 exp = Step1("transfer", args)

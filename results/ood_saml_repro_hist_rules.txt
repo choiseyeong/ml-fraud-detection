@@ -1,0 +1,33 @@
+|--- snd_is_new_receiver <= 0.5000
+|   |--- snd_avg_amount_7d <= 301.7975
+|   |   |--- snd_count_ratio_7d_30d <= 2.1436
+|   |   |   |--- class: 0
+|   |   |--- snd_count_ratio_7d_30d >  2.1436
+|   |   |   |--- class: 0
+|   |--- snd_avg_amount_7d >  301.7975
+|   |   |--- snd_avg_amount_7d <= 4100.6736
+|   |   |   |--- class: 0
+|   |   |--- snd_avg_amount_7d >  4100.6736
+|   |   |   |--- class: 0
+|--- snd_is_new_receiver >  0.5000
+|   |--- snd_time_since_last <= 279.5904
+|   |   |--- snd_time_since_last <= 128.5701
+|   |   |   |--- class: 0
+|   |   |--- snd_time_since_last >  128.5701
+|   |   |   |--- class: 0
+|   |--- snd_time_since_last >  279.5904
+|   |   |--- snd_std_amount_30d <= 133.7620
+|   |   |   |--- class: 0
+|   |   |--- snd_std_amount_30d >  133.7620
+|   |   |   |--- class: 0
+
+  val 잎별
+ leaf   size  sum  precision  recall
+   14     22    7    0.31818 0.02456
+   13    284   51    0.17958 0.17895
+    4    118   20    0.16949 0.07018
+   11    129   13    0.10078 0.04561
+   10  12349  144    0.01166 0.50526
+    6  54886   25    0.00046 0.08772
+    3  15638    6    0.00038 0.02105
+    7 160706   19    0.00012 0.06667

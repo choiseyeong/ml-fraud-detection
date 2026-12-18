@@ -34,7 +34,7 @@ def main():
     a = p.parse_args()
 
     from step1_shortcut import Step1
-    args = SimpleNamespace(split="customer_time", stages=["m5"], seeds=[th.SEED], balanced=False,
+    args = SimpleNamespace(split="customer_time", stages=["m6"], seeds=[th.SEED], balanced=False,
                            sample_frac=None, easy=th.EASY, models=["LGBM"], topk=6,
                            ablation_model="LGBM", easy_single_ap=0.5, easy_drop=0.01)
     exp = Step1("transfer", args)
