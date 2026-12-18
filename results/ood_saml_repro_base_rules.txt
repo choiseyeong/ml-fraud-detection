@@ -1,0 +1,32 @@
+## M2 1단계 규칙 (Payment_type의 fit 기준 위험도)
+|--- Payment_type_위험도 <= 0.00155
+|   |--- class: 0
+|--- Payment_type_위험도 >  0.00155
+|   |--- class: 0
+
+  Payment_type 값별 위험도: Cash Deposit=0.00493, Cash Withdrawal=0.00427, Cross-border=0.00254, ACH=0.00057, Cheque=0.00054, Credit card=0.00053, Debit card=0.00053
+  val 칸별 거래·자금세탁·정밀도·재현율
+ leaf   size  sum  precision  recall
+    2  36576  162    0.00443 0.56842
+    1 207556  123    0.00059 0.43158
+
+## M2 2단계 규칙 (Payment_type + cross_currency의 fit 기준 위험도)
+|--- Payment_type_위험도 <= 0.00155
+|   |--- cross_currency_위험도 <= 0.00191
+|   |   |--- class: 0
+|   |--- cross_currency_위험도 >  0.00191
+|   |   |--- class: 0
+|--- Payment_type_위험도 >  0.00155
+|   |--- Payment_type_위험도 <= 0.00340
+|   |   |--- class: 0
+|   |--- Payment_type_위험도 >  0.00340
+|   |   |--- class: 0
+
+  Payment_type 값별 위험도: Cash Deposit=0.00493, Cash Withdrawal=0.00427, Cross-border=0.00254, ACH=0.00057, Cheque=0.00054, Credit card=0.00053, Debit card=0.00053
+  cross_currency 값별 위험도: 1=0.00314, 0=0.00068
+  val 칸별 거래·자금세탁·정밀도·재현율
+ leaf   size  sum  precision  recall
+    6  13240   77    0.00582 0.27018
+    3   3985   22    0.00552 0.07719
+    5  23336   85    0.00364 0.29825
+    2 203571  101    0.00050 0.35439

@@ -2,15 +2,16 @@
 from __future__ import annotations
 import sys
 import numpy as np, pandas as pd
-from common import PROCESSED_DIR
+from common import PROCESSED_DIR, out_dir
+import step3_feature_cache
 from preprocess import to_common_format
 from features import V2_COLS
 
 kind = sys.argv[1] if len(sys.argv) > 1 else "transfer"
-outdir = sys.argv[2]
+outdir = out_dir(sys.argv, pos=2)
 raw = pd.read_parquet(PROCESSED_DIR / f"{kind}_raw.parquet")
 c = to_common_format(raw, kind)
-v2 = pd.read_parquet(PROCESSED_DIR / f"{kind}_sndv2_features.parquet")
+v2 = step3_feature_cache.get(kind, "sndv2", raw=raw)
 
 rng = np.random.default_rng(0)
 amt_col = "거래금액" if kind == "transfer" else "통합승인금액"
@@ -48,7 +49,7 @@ for col in V2_COLS:
     x, y = R[col].to_numpy(float), F[col].to_numpy(float)
     ok = (np.isnan(x) & np.isnan(y)) | np.isclose(x, y, rtol=1e-6, atol=1e-6)
     bad[col] = int((~ok).sum())
-print(f"[{kind}] 참조 비교 {len(sample)}행 — 불일치 수:", bad)
+print(f"[{kind}] 참조 비교 {len(sample)}행 - 불일치 수:", bad)
 
 # 정상 vs 유형별 분포 (전체 데이터 기준, 200만 이상만도 따로)
 typ = raw["이상거래유형"].astype("string").fillna("정상").str.replace(".0", "", regex=False)

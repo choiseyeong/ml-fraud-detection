@@ -1,5 +1,5 @@
 """
-make_splits.py — 분할 인덱스 미리 생성 스크립트
+make_splits.py - 분할 인덱스 미리 생성 스크립트
 
 담당: A
 

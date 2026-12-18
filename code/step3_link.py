@@ -2,13 +2,13 @@
 import sys, time
 import numpy as np, pandas as pd
 from sklearn.metrics import roc_auc_score
-from common import HIGH_AMOUNT_THRESHOLD, PROCESSED_DIR, load_split
+from common import HIGH_AMOUNT_THRESHOLD, PROCESSED_DIR, load_split, out_dir
 from preprocess import to_common_format
 from features import V2_COLS
 from step3_link_features import make_link_features, LNK_COLS
 import step3_exp_common as E
 
-OUT = sys.argv[1]; STAGES = sys.argv[2:]
+OUT = out_dir(sys.argv); STAGES = sys.argv[2:] or ["verify", "dist", "exp"]
 cache = PROCESSED_DIR / "transfer_lnk_features.parquet"
 raw = pd.read_parquet(PROCESSED_DIR / "transfer_raw.parquet")
 hi = raw["거래금액"].to_numpy() >= HIGH_AMOUNT_THRESHOLD
@@ -94,5 +94,5 @@ if "exp" in STAGES:
     rs = Rr[Rr.split.str.startswith("resplit")]
     piv = rs.set_index(["split", "cond"])["pr_auc"].unstack()
     for a, b in [("둘 다(snd19+rcv7)", c) for c in list(conds)[1:5]] + [("C만(기본)", "C + lnk 전부")]:
-        d = piv[b] - piv[a]; print(f"  반복5회 PR-AUC {b} − {a}: {d.mean():+.4f} ± {d.std():.4f} (양수 {int((d>0).sum())}/5)")
+        d = piv[b] - piv[a]; print(f"  반복5회 PR-AUC {b} - {a}: {d.mean():+.4f} ± {d.std():.4f} (양수 {int((d>0).sum())}/5)")
     print(B[B.metric.isin(["pr_auc", "r@fpr10_all"])].to_string(index=False, float_format=lambda v: f"{v:+.3f}"))

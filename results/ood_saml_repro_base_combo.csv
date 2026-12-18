@@ -1,0 +1,18 @@
+﻿rule,part,rows,pos,precision,recall
+"Payment_type = ACH & Amount > 994,031.33 (fit 정상 최대)",val,0,0,,0.0
+"Payment_type = ACH & Amount > 994,031.33 (fit 정상 최대)",test,2,0,0.0,0.0
+"Payment_type = Cash Deposit & Amount > 5,999.82 (fit 정상 최대)",val,2,2,1.0,0.007017543859649123
+"Payment_type = Cash Deposit & Amount > 5,999.82 (fit 정상 최대)",test,14,14,1.0,0.03608247422680412
+Payment_type = Cash Withdrawal & Amount > 350.00 (fit 정상 최대),val,0,0,,0.0
+Payment_type = Cash Withdrawal & Amount > 350.00 (fit 정상 최대),test,0,0,,0.0
+"Payment_type = Cheque & Amount > 999,946.47 (fit 정상 최대)",val,0,0,,0.0
+"Payment_type = Cheque & Amount > 999,946.47 (fit 정상 최대)",test,0,0,,0.0
+"Payment_type = Credit card & Amount > 999,202.31 (fit 정상 최대)",val,0,0,,0.0
+"Payment_type = Credit card & Amount > 999,202.31 (fit 정상 최대)",test,1,1,1.0,0.002577319587628866
+"Payment_type = Cross-border & Amount > 995,762.72 (fit 정상 최대)",val,2,1,0.5,0.0035087719298245615
+"Payment_type = Cross-border & Amount > 995,762.72 (fit 정상 최대)",test,0,0,,0.0
+"Payment_type = Debit card & Amount > 998,453.63 (fit 정상 최대)",val,2,2,1.0,0.007017543859649123
+"Payment_type = Debit card & Amount > 998,453.63 (fit 정상 최대)",test,1,1,1.0,0.002577319587628866
+"Amount > 999,946.47 (train 정상 최대)",train,35,35,1.0,0.005835278426142047
+"Amount > 999,946.47 (train 정상 최대)",val,3,3,1.0,0.010526315789473684
+"Amount > 999,946.47 (train 정상 최대)",test,3,2,0.6666666666666666,0.005154639175257732

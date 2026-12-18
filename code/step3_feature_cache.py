@@ -3,22 +3,14 @@
 snd9  : features.make_sender_features (main)
 sndv2 : features.make_sender_features_v2 (C, 이번 추가)
 rcv   : features.make_receiver_features (main, 이체만)
-flow  : origin/d/flow-features 의 make_flow_features (머지 안 함, git show로 꺼낸 파일, 이체만)
+flow  : features.make_flow_features (송금 계좌로 앞서 들어온 돈, 이체만)
 """
 from __future__ import annotations
-import argparse, importlib.util, os, sys, time
+import argparse, time
 import pandas as pd
 from common import PROCESSED_DIR
 from preprocess import to_common_format
 import features
-
-FLOW_SRC = os.environ.get("DFLOW_SRC")
-
-
-def _flow_fn():
-    spec = importlib.util.spec_from_file_location("features_dflow", FLOW_SRC)
-    m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
-    return m.make_flow_features
 
 
 def get(kind: str, name: str, common: pd.DataFrame | None = None, raw: pd.DataFrame | None = None):
@@ -29,7 +21,7 @@ def get(kind: str, name: str, common: pd.DataFrame | None = None, raw: pd.DataFr
         raw = raw if raw is not None else pd.read_parquet(PROCESSED_DIR / f"{kind}_raw.parquet")
         common = to_common_format(raw, kind)
     fn = {"snd": features.make_sender_features, "sndv2": features.make_sender_features_v2,
-          "rcv": features.make_receiver_features}.get(name) or _flow_fn()
+          "rcv": features.make_receiver_features, "flow": features.make_flow_features}[name]
     t = time.time()
     out = fn(common)
     assert out.index.equals(common.index)

@@ -2,11 +2,11 @@
 from __future__ import annotations
 import sys, time
 import numpy as np, pandas as pd
-from common import HIGH_AMOUNT_THRESHOLD, load_split
+from common import HIGH_AMOUNT_THRESHOLD, load_split, out_dir
 from features import V2_COLS
 import step3_exp_common as E
 
-OUT = sys.argv[1]
+OUT = out_dir(sys.argv)
 STAGES = sys.argv[2:] or ["repro", "task1", "task3"]
 TYPES = ["1", "2", "3", "4", "5", "7"]
 D = E.Data("transfer")

@@ -1,0 +1,9 @@
+﻿feature,type,n_type,region,type_share,normal_share,border
+Payment_type,Smurfing,546,= Cash Deposit,1.0,0.023403004004989132,False
+Payment_type,Cash_Withdrawal,811,= Cash Withdrawal,1.0,0.03146922842121329,False
+Payment_type,Behavioural_Change_2,163,= Cross-border,1.0,0.09809953792635241,False
+cross_border,Behavioural_Change_2,163,= 1,1.0,0.09809953792635241,False
+cross_currency,Behavioural_Change_2,163,= 1,1.0,0.11399927241820297,True
+Amount,Cash_Withdrawal,811,< 508.4 (정상 10분위 미만),1.0,0.09999957239767805,False
+Amount,Over-Invoicing,35,> 1.652e+04 (정상 90분위 초과),1.0,0.10000006578497261,True
+Amount,Single_large,161,> 1.652e+04 (정상 90분위 초과),1.0,0.10000006578497261,True

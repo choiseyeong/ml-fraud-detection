@@ -1,0 +1,11 @@
+﻿feature,single_pr_auc_val,drop_one_delta,cumulative_step_drop,B_threshold,B_perf,B_gen,B_gen_border_only,B_gen_types,A_pos,A_zero,A_regions,A,B,rule_dependent
+Payment_type,0.0038016707258484,-0.0256714643257902,0.0256714643257902,0.003068061661106113,True,True,False,"Smurfing(100% = Cash Deposit, 정상 2.3%); Cash_Withdrawal(100% = Cash Withdrawal, 정상 3.1%); Behavioural_Change_2(100% = Cross-border, 정상 9.8%)",False,False,,False,True,True
+Payment_currency,0.0015049440833983,0.0001969325658739,0.0012684456135005,0.003068061661106113,False,False,False,,False,False,,False,False,False
+Received_currency,0.0021270692373511,0.0011043199020633,0.0020012251956208,0.003068061661106113,False,False,False,,False,False,,False,False,False
+Sender_bank_location,0.0014206332012634,0.0018997220829781,0.0002969289528968,0.003068061661106113,False,False,False,,False,False,,False,False,False
+Receiver_bank_location,0.0019485620268286,0.0001349779186904,-0.0018326763369832,0.003068061661106113,False,False,False,,False,False,,False,False,False
+hour,0.0012664240532998,-0.0102097598576974,,0.003068061661106113,False,False,False,,False,False,,False,False,False
+day_of_week,0.0012760068122111,0.0019652217883554,-4.0316456458780806e-05,0.003068061661106113,False,False,False,,False,False,,False,False,False
+cross_border,0.0019271385043852,-4.614651851460316e-05,0.0019058481044635,0.003068061661106113,False,True,False,"Behavioural_Change_2(100% = 1, 정상 9.8%)",False,False,,False,False,False
+cross_currency,0.0021981914624483,5.21182013989846e-06,3.858463420035579e-05,0.003068061661106113,False,True,True,"Behavioural_Change_2(100% = 1, 정상 11.4%, 경계)",False,False,,False,False,False
+Amount,0.0019804385349491,-0.0022136137506671,0.001272089766682,0.003068061661106113,False,True,False,"Cash_Withdrawal(100% < 508.4 (정상 10분위 미만), 정상 10.0%); Over-Invoicing(100% > 1.652e+04 (정상 90분위 초과), 정상 10.0%, 경계); Single_large(100% > 1.652e+04 (정상 90분위 초과), 정상 10.0%, 경계)",True,False,정상 범위 밖: > 9.999e+05: 35/35 (기대 0),True,False,True

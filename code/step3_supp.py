@@ -3,12 +3,12 @@ import sys, time
 import numpy as np, pandas as pd
 from sklearn.metrics import roc_auc_score
 from sklearn.model_selection import GroupShuffleSplit
-from common import HIGH_AMOUNT_THRESHOLD, load_split
+from common import HIGH_AMOUNT_THRESHOLD, load_split, out_dir
 from features import V2_COLS
 from step3_card_by_type import segment_masks
 import step3_exp_common as E
 
-OUT, STAGES = sys.argv[1], sys.argv[2:]
+OUT, STAGES = out_dir(sys.argv), sys.argv[2:] or ["auc", "ablation", "variance"]
 SPLITS_ALL = ["official", "customer", "time", "customer_time"]
 f3 = lambda v: f"{v:.3f}"
 GROUPS = {"split": ["snd_pair_n_24h", "snd_pair_sum_24h", "snd_pair_n_72h", "snd_pair_sum_72h", "snd_n_24h", "snd_n_similar_amt_24h"],

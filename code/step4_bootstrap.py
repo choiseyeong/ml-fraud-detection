@@ -1,7 +1,7 @@
-"""dev 부트스트랩 — 두 조건의 차이에 95% 구간 붙이기 (작성: B, 12/15)
+"""dev 부트스트랩 - 두 조건의 차이에 95% 구간 붙이기 (작성: B, 12/15)
 
 step4_tune.py가 저장한 거래별 예측 파일 두 개(예: base, hist8)를 읽어,
-같은 dev 거래를 복원추출로 다시 뽑아 지표 차이(조건 B − 조건 A)를 반복 계산한다.
+같은 dev 거래를 복원추출로 다시 뽑아 지표 차이(조건 B - 조건 A)를 반복 계산한다.
 모델은 다시 학습하지 않는다(예측 점수 고정). 재학습·분할 변동은 반복 고객 분할로 따로 본다.
 
   거래 단위: dev 거래 n건에서 n건을 복원추출
@@ -79,7 +79,7 @@ def bootstrap(d: pd.DataFrame, unit: str, n_boot: int, seed: int) -> pd.DataFram
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("pred_a", help="비교 기준 조건의 예측 파일 (예: base)")
-    p.add_argument("pred_b", help="비교 대상 조건의 예측 파일 (예: hist8). 차이 = B − A")
+    p.add_argument("pred_b", help="비교 대상 조건의 예측 파일 (예: hist8). 차이 = B - A")
     p.add_argument("--n-boot", type=int, default=2000)
     p.add_argument("--seed", type=int, default=42)
     a = p.parse_args()

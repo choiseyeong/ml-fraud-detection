@@ -1,0 +1,16 @@
+﻿feature,type,n_type,region,type_share,normal_share,border
+snd_is_new_receiver,Structuring,1160,= 1,1.0,0.10318488077131564,True
+snd_is_new_receiver,Behavioural_Change_1,249,= 1,1.0,0.10318488077131564,True
+snd_is_new_receiver,Layered_Fan_Out,302,= 1,1.0,0.10318488077131564,True
+snd_is_new_receiver,Layered_Fan_In,390,= 1,1.0,0.10318488077131564,True
+snd_is_new_receiver,Cycle,267,= 1,1.0,0.10318488077131564,True
+snd_is_new_receiver,Fan_In,244,= 1,1.0,0.10318488077131564,True
+snd_is_new_receiver,Stacked Bipartite,286,= 1,1.0,0.10318488077131564,True
+snd_is_new_receiver,Behavioural_Change_2,163,= 1,1.0,0.10318488077131564,True
+snd_is_new_receiver,Over-Invoicing,35,= 1,1.0,0.10318488077131564,True
+snd_is_new_receiver,Deposit-Send,598,= 1,1.0,0.10318488077131564,True
+snd_is_new_receiver,Scatter-Gather,206,= 1,1.0,0.10318488077131564,True
+snd_is_new_receiver,Bipartite,276,= 1,1.0,0.10318488077131564,True
+snd_is_new_receiver,Gather-Scatter,202,= 1,1.0,0.10318488077131564,True
+snd_is_new_receiver,Single_large,161,= 1,1.0,0.10318488077131564,True
+snd_is_new_receiver,Fan_Out,102,= 1,1.0,0.10318488077131564,True

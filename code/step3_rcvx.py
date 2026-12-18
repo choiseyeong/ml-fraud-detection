@@ -5,15 +5,15 @@ import sys, time
 import numpy as np, pandas as pd
 from sklearn.metrics import roc_auc_score
 from sklearn.model_selection import GroupShuffleSplit
-from common import HIGH_AMOUNT_THRESHOLD, PROCESSED_DIR, load_split
+from common import HIGH_AMOUNT_THRESHOLD, PROCESSED_DIR, load_split, out_dir
 from preprocess import to_common_format
 from features import make_sender_features, make_sender_features_v2
 import step3_exp_common as E
-OUT = sys.argv[1]; ST = sys.argv[2:]
+OUT = out_dir(sys.argv); ST = sys.argv[2:] or ["verify", "auc", "exp"]
 cache = PROCESSED_DIR / "transfer_rcvx_features.parquet"
 raw = pd.read_parquet(PROCESSED_DIR / "transfer_raw.parquet")
 hi = raw["거래금액"].to_numpy() >= HIGH_AMOUNT_THRESHOLD
-if "compute" in ST:
+if "compute" in ST or not cache.exists():
     c = to_common_format(raw, "transfer"); sw = c.rename(columns={"sender": "receiver", "receiver": "sender"})
     t0 = time.time(); X = pd.concat([make_sender_features(sw), make_sender_features_v2(sw)], axis=1)
     X.columns = ["rcvx_" + k[4:] for k in X.columns]; X.to_parquet(cache); print(f"계산 {time.time()-t0:.0f}s", X.columns.tolist())
@@ -79,7 +79,7 @@ if "exp" in ST:
             _, P[c] = E.fit_predict(D, tr, dv, extra=ex); rows.append({"split": sp, "cond": c, **E.metrics(y, P[c], ty, TY)})
         if not sp.startswith("resplit"):
             for a_, b_ in pairs:
-                d = E.boot_delta(y, ty, TY, P[a_], P[b_]); d.insert(0, "metric", d.index); d.insert(0, "pair", f"{b_} − {a_}"); d.insert(0, "split", sp); bs.append(d)
+                d = E.boot_delta(y, ty, TY, P[a_], P[b_]); d.insert(0, "metric", d.index); d.insert(0, "pair", f"{b_} - {a_}"); d.insert(0, "split", sp); bs.append(d)
         print(f"  {sp} done", flush=True)
     R = pd.DataFrame(rows); B = pd.concat(bs)
     R.to_csv(f"{OUT}/rcvx_conditions.csv", index=False, encoding="utf-8-sig"); B.to_csv(f"{OUT}/rcvx_bootstrap.csv", index=False, encoding="utf-8-sig")
@@ -88,7 +88,7 @@ if "exp" in ST:
     rs = R[R.split.str.startswith("resplit")]; piv = rs.set_index(["split", "cond"])["pr_auc"].unstack()
     print(pd.DataFrame({"mean": piv.mean(), "std": piv.std()}).round(3).to_string())
     for a_, b_ in pairs:
-        d = piv[b_] - piv[a_]; print(f"  반복 {b_} − {a_}: {d.mean():+.4f} ± {d.std():.4f} ({int((d>0).sum())}/5)")
+        d = piv[b_] - piv[a_]; print(f"  반복 {b_} - {a_}: {d.mean():+.4f} ± {d.std():.4f} ({int((d>0).sum())}/5)")
     for t in TY:
         pv = rs.set_index(["split", "cond"])[f"r@fpr10_t{t}"].unstack(); print(f"유형{t}", pv.mean().round(2).to_dict())
     print(B[B.metric == "pr_auc"].to_string(index=False, float_format=lambda v: f"{v:+.3f}"))

@@ -5,9 +5,9 @@ STEP 2: 일반화 성능 검증 (A의 할일 4)
     학습 때 못 본 고객과 미래 거래에서는 모델 성능이 얼마나 떨어지는가?
 
 실험 설계:
-    전체 피처(원본의 거의 모든 컬럼) × 기준 모델 4종(LR, DT_shallow, RF, LGBM)을
+    전체 피처(원본의 거의 모든 컬럼) × 기준 모델 3종(LR, RF, LGBM)을
     분할 4가지(공식/고객/시간/고객+시간)에 돌려 dev 성능 비교.
-    2(데이터셋) × 4(분할) × 4(모델) = 32개 실험.
+    2(데이터셋) × 4(분할) × 3(모델) = 24개 실험.
 
 실행:
     python code/step0_baseline.py
@@ -140,8 +140,6 @@ def run_dataset(dataset: str, models_filter: list[str] | None = None) -> pd.Data
 
     results = {}  # {(split, model_name): pr_auc}
     all_models = get_baseline_models(balanced=False)
-    # DT_full은 너무 느려서 제외 (큰 데이터셋에서 비실용적)
-    all_models.pop("DT_full", None)
 
     if models_filter:
         all_models = {k: v for k, v in all_models.items() if k in models_filter}
@@ -174,7 +172,7 @@ def run_dataset(dataset: str, models_filter: list[str] | None = None) -> pd.Data
 
                 print(f"    {name:12s} PR-AUC={scores['pr_auc']:.4f}  "
                       f"ROC-AUC={scores['roc_auc']:.4f}  "
-                      f"Recall@Top1={scores['recall_top1']:.4f}  "
+                      f"R@FPR10%={scores['recall@fpr10%']:.4f}  "
                       f"({elapsed:.1f}s)")
 
                 log_experiment({

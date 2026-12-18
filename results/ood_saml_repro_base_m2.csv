@@ -1,0 +1,3 @@
+﻿stage,features,pr_auc,roc_auc
+M2 1단계 규칙,Payment_type,0.0030214387291205348,0.7095448548086559
+M2 2단계 규칙,Payment_type+cross_currency,0.003781590828870158,0.7462149799280955

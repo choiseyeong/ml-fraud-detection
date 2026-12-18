@@ -2,11 +2,11 @@
 import sys
 import numpy as np, pandas as pd
 from sklearn.metrics import average_precision_score, roc_auc_score
-from common import HIGH_AMOUNT_THRESHOLD, load_split, recall_at_fpr
+from common import HIGH_AMOUNT_THRESHOLD, load_split, recall_at_fpr, out_dir
 from step3_card_by_type import segment_masks
 import step3_exp_common as E
 
-OUT, STAGES = sys.argv[1], sys.argv[2:]
+OUT, STAGES = out_dir(sys.argv), sys.argv[2:] or ["cardfacts", "card", "transfer"]
 H1 = ["snd_n_past", "snd_is_new_receiver", "snd_time_since_last", "snd_count_same_day", "snd_count_7d"]
 H2 = ["snd_amount_ratio", "snd_amount_zscore"]
 H3 = ["snd_avg_amount_7d", "snd_std_amount_30d"]
@@ -33,7 +33,7 @@ def conds(easy):
 if "cardfacts" in STAGES:
     from preprocess import to_common_format
     raw = pd.read_parquet("../processed/card_raw.parquet")
-    snd = pd.read_parquet("../processed/card_snd_features.parquet")
+    snd = E.step3_feature_cache.get("card", "snd", raw=raw)
     t = raw["이상거래유형"].astype("string"); fr = raw["이상거래여부"] == 1
     print("유형 건수:", t[fr].value_counts().to_dict(), "정상 중 유형 비어있음:", t[~fr].isna().mean())
     print("09 → 일시불할부구분코드:", raw.loc[t == "09", "일시불할부구분코드"].value_counts(normalize=True).round(3).to_dict())

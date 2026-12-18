@@ -3,11 +3,11 @@ combo: 이체 고액 C+D / card: 카드 seg03 / lnk: 양쪽 계좌 피처. 기�
 import sys
 import numpy as np, pandas as pd
 from sklearn.model_selection import GroupShuffleSplit
-from common import HIGH_AMOUNT_THRESHOLD, load_split
+from common import HIGH_AMOUNT_THRESHOLD, load_split, out_dir, PROCESSED_DIR
 from step3_card_by_type import segment_masks
 import step3_exp_common as E
 
-OUT = sys.argv[1]
+OUT = out_dir(sys.argv)
 SEL = ["snd_count_7d", "snd_std_amount_30d", "snd_count_ratio_7d_30d", "snd_hour_dev", "snd_n_past",
        "snd_time_since_last", "snd_avg_amount_7d", "snd_amount_ratio", "snd_is_new_receiver"]
 def sel9(D): return [("snd" if c in D.extra["snd"].columns else "sndv2", c) for c in SEL]
@@ -39,7 +39,12 @@ def run_block(name, D, mask, conds, pairs, types, group_col):
 allR, allB = [], []
 # 이체 고액: C+D, lnk
 D = E.Data("transfer"); hi = D.raw["거래금액"].to_numpy() >= HIGH_AMOUNT_THRESHOLD
-D.extra["lnk"] = pd.read_parquet("../processed/transfer_lnk_features.parquet")
+lnk = PROCESSED_DIR / "transfer_lnk_features.parquet"
+if not lnk.exists():                                          # step3_link.py와 같은 계산
+    from preprocess import to_common_format
+    from step3_link_features import make_link_features
+    make_link_features(to_common_format(D.raw, "transfer"), np.flatnonzero(hi)).to_parquet(lnk)
+D.extra["lnk"] = pd.read_parquet(lnk)
 acct = D.raw["출금계좌일련번호"].astype(str).to_numpy()
 S9 = sel9(D); R7 = [("rcv", c) for c in E.RCV7]; FL = [("flow", c) for c in D.extra["flow"].columns]
 LNK = [("lnk", c) for c in D.extra["lnk"].columns]
@@ -64,7 +69,7 @@ for blk, cols in [("transfer", ["pr_auc", "r@fpr1_all", "r@fpr10_all"] + [f"r@fp
     piv = rs.set_index(["split", "cond"])["pr_auc"].unstack()
     print(pd.DataFrame({"mean": piv.mean(), "std": piv.std()}).round(3).to_string())
     for a_, b_ in (pairs if blk == "transfer" else [("카드 기본", "+ 고른 9개"), ("+ 기존 9개", "+ 고른 9개")]):
-        d = piv[b_] - piv[a_]; print(f"   반복5회 {b_} − {a_}: {d.mean():+.4f} ± {d.std():.4f} ({int((d>0).sum())}/5)")
+        d = piv[b_] - piv[a_]; print(f"   반복5회 {b_} - {a_}: {d.mean():+.4f} ± {d.std():.4f} ({int((d>0).sum())}/5)")
     if blk == "card_seg03":
         piv3 = rs.set_index(["split", "cond"])["r@fpr10_t03"].unstack(); print(piv3.mean().round(3).to_string())
     else:

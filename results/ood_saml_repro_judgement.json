@@ -1,0 +1,28 @@
+{
+ "base_rule_dependent": [
+  "Payment_type",
+  "Amount"
+ ],
+ "base_final": [
+  "Payment_currency",
+  "Received_currency",
+  "Sender_bank_location",
+  "Receiver_bank_location",
+  "hour",
+  "day_of_week",
+  "cross_border",
+  "cross_currency"
+ ],
+ "hist_rule_dependent": [
+  "snd_count_7d",
+  "snd_is_new_receiver"
+ ],
+ "hist_final": [
+  "snd_n_past",
+  "snd_time_since_last",
+  "snd_hour_dev",
+  "snd_count_ratio_7d_30d",
+  "snd_avg_amount_7d",
+  "snd_std_amount_30d"
+ ]
+}

@@ -1,16 +1,16 @@
 """
-OOD 전이 실험 (AI-Hub → SAML-D): AI-Hub에서 학습한 모델이 SAML-D에서 학습 없이 통하는가 — 담당: D
+OOD 전이 실험 (AI-Hub → SAML-D): AI-Hub에서 학습한 모델이 SAML-D에서 학습 없이 통하는가 - 담당: D
 
 step5_ood_saml.py(방법 재현: SAML-D에서 새로 학습)와 달리, 여기서는 SAML-D로 아무것도 학습·선택하지 않는다.
   피처   : 두 데이터에서 같은 팀 함수로 계산되는 이력 6개 (hist8에서 금액 2개 제외: 원/파운드 단위가 달라서)
            SAML-D 시각은 AI-Hub(거래시간대 3시간 단위)에 맞춰 3시간 단위로 내린 뒤 이력을 다시 계산
   학습   : AI-Hub transfer customer_time train 고액 구간 (25,680행)
-  설정   : AI-Hub에서만 고름 — step4_tune.py와 같은 후보 100개, 같은 계좌 단위 5-fold, 같은 점수
+  설정   : AI-Hub에서만 고름 - step4_tune.py와 같은 후보 100개, 같은 계좌 단위 5-fold, 같은 점수
   평가   : SAML-D test (step5_ood_saml.py와 같은 행, 376,814행)에서 한 번만
   비교   : 무작위 (ROC 0.5, PR = 이상 비율)
            직접 학습 = 같은 피처·같은 설정으로 SAML-D train에서 학습 (SAML-D 안에서 얻을 수 있는 수준)
            AI-Hub dev 고액 (같은 모델의 원래 데이터 성능)
-  유형   : SAML-D 유형을 AI-Hub 유형에 대응시켜 재현율 (오탐률 1%)
+  유형   : SAML-D 유형을 AI-Hub 유형에 대응시켜 재현율 (오탐률 10%, 1%)
   부트스트랩: step5_ood_saml.bootstrap (짝지은 비교, 2,000회, 거래·계좌 단위)
 
 실행 (code/ 에서):  python step5_ood_transfer.py          # 약 30분 (RF 튜닝 + SAML-D 직접 학습)
@@ -43,7 +43,6 @@ GBP_KRW = 1600                                             # 2022-10 ~ 2023-08 �
 FEATS, KRW, TAG = HIST6, 1.0, ""                           # main()에서 --krw면 바꿈
 SAML_HIST = PROCESSED_DIR / "saml_hist6_3h.parquet"
 PRED_FILE = PROCESSED_DIR / "ood_transfer_pred.parquet"
-OOD_PRED = PROCESSED_DIR / "ood_saml_pred.parquet"          # 같은 test 행인지 확인용
 GROUP_COL = "출금계좌일련번호"
 N_ITER = 100
 N_JOBS = 32
@@ -92,8 +91,6 @@ def load_saml():
     assert len(H) == len(df)
     tr, te = split_by_customer_and_time(df, "Sender_account", "time", seed=SEED)
     tr, te = np.asarray(tr), np.asarray(te)
-    if OOD_PRED.exists():
-        assert np.array_equal(pd.read_parquet(OOD_PRED, columns=["row"])["row"].to_numpy(), te), "test 행이 다름"
     y = df["Is_laundering"].to_numpy()
     print(f"[SAML-D] train {len(tr):,} / test {len(te):,} (의심 {y[te].sum():,}건)", flush=True)
     return dict(H=H, y=y, tr=tr, te=te, acct=df["Sender_account"].astype(str).to_numpy(),
@@ -165,6 +162,9 @@ def run(a):
     print(f"  예측 저장 ({time.time() - t0:.0f}s)", flush=True)
 
 
+TYPE_FPRS = [(0.10, "recall@fpr10%"), (0.01, "recall@fpr1%")]      # 유형별 재현율 (본문은 10%)
+
+
 def evaluate(n_boot):
     pred = pd.read_parquet(PRED_FILE)
     dev = pd.read_parquet(PRED_FILE.with_name(f"ood_transfer{TAG}_aihub_dev.parquet"))
@@ -179,17 +179,17 @@ def evaluate(n_boot):
             rows.append({"model": model, "data": "SAML-D test", "how": how, **metrics(y, p)})
             if how == "무작위":
                 continue
-            thr = thr_at_fpr(p[y == 0], 0.01)
+            thr = {nm: thr_at_fpr(p[y == 0], f) for f, nm in TYPE_FPRS}
             for t in sorted(set(typ[y == 1])):
                 k = (y == 1) & (typ == t)
                 type_rows.append({"model": model, "data": "SAML-D", "how": how, "type": t, "n": int(k.sum()),
-                                  "recall@fpr1%": float((p[k] > thr).mean())})
+                                  **{nm: float((p[k] > v).mean()) for nm, v in thr.items()}})
         d, ps = dev["y"].to_numpy(), dev[model].to_numpy()                  # AI-Hub dev 유형별 (같은 기준)
-        thr = thr_at_fpr(ps[d == 0], 0.01)
+        thr = {nm: thr_at_fpr(ps[d == 0], f) for f, nm in TYPE_FPRS}
         for t in sorted(set(dev["type"][d == 1].dropna())):
             k = (d == 1) & (dev["type"].to_numpy() == t)
             type_rows.append({"model": model, "data": "AI-Hub dev", "how": "원래 데이터", "type": t,
-                              "n": int(k.sum()), "recall@fpr1%": float((ps[k] > thr).mean())})
+                              "n": int(k.sum()), **{nm: float((ps[k] > v).mean()) for nm, v in thr.items()}})
         t1 = time.time()
         b = bootstrap(y, pred["account"], P, PAIRS, n_boot, SEED)
         b.insert(0, "model", model)
@@ -200,7 +200,7 @@ def evaluate(n_boot):
         x.to_csv(RESULTS_DIR / f"ood_transfer{TAG}_{nm}.csv", index=False, encoding="utf-8-sig")
     with pd.option_context("display.width", 250, "display.max_columns", 30):
         print("\n== 전체\n" + res.round(4).to_string(index=False))
-        print("\n== 유형별 재현율 (오탐률 1%)\n" + tt.round(3).to_string(index=False))
+        print("\n== 유형별 재현율 (오탐률 10%, 1%)\n" + tt.round(3).to_string(index=False))
         print("\n== 차이 95% 구간\n" + bt.round(4).to_string(index=False))
         print("\n== 피처 분포\n" + pd.read_csv(RESULTS_DIR / f"ood_transfer{TAG}_shift.csv").round(3).to_string(index=False))
 

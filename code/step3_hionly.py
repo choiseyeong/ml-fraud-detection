@@ -3,11 +3,11 @@
 import sys, time
 import numpy as np, pandas as pd
 from sklearn.model_selection import GroupShuffleSplit
-from common import HIGH_AMOUNT_THRESHOLD, PROCESSED_DIR, load_split
+from common import HIGH_AMOUNT_THRESHOLD, PROCESSED_DIR, load_split, out_dir
 from preprocess import to_common_format
 from features import make_sender_features, make_sender_features_v2, V2_COLS
 import step3_exp_common as E
-OUT = sys.argv[1]
+OUT = out_dir(sys.argv)
 D = E.Data("transfer"); raw = D.raw
 hi = raw["거래금액"].to_numpy() >= HIGH_AMOUNT_THRESHOLD
 cache = PROCESSED_DIR / "transfer_sndhi_features.parquet"
@@ -56,7 +56,7 @@ for sp, tr, dv in sps:
         _, P[c] = E.fit_predict(D, tr, dv, extra=ex); R.append({"split": sp, "cond": c, **E.metrics(y, P[c], ty, TY)})
     if not sp.startswith("resplit"):
         for a_, b_ in pairs:
-            d = E.boot_delta(y, ty, TY, P[a_], P[b_]); d.insert(0, "metric", d.index); d.insert(0, "pair", f"{b_} − {a_}"); d.insert(0, "split", sp); B.append(d)
+            d = E.boot_delta(y, ty, TY, P[a_], P[b_]); d.insert(0, "metric", d.index); d.insert(0, "pair", f"{b_} - {a_}"); d.insert(0, "split", sp); B.append(d)
     print(f"  {sp} done", flush=True)
 R = pd.DataFrame(R); B = pd.concat(B)
 R.to_csv(f"{OUT}/hionly_conditions.csv", index=False, encoding="utf-8-sig"); B.to_csv(f"{OUT}/hionly_bootstrap.csv", index=False, encoding="utf-8-sig")
@@ -65,7 +65,7 @@ print(R[~R.split.str.startswith("resplit")][["split", "cond", "pr_auc", "r@fpr10
 rs = R[R.split.str.startswith("resplit")]; piv = rs.set_index(["split", "cond"])["pr_auc"].unstack()
 print(pd.DataFrame({"mean": piv.mean(), "std": piv.std()}).round(3).to_string())
 for a_, b_ in pairs:
-    d = piv[b_] - piv[a_]; print(f"  반복 {b_} − {a_}: {d.mean():+.4f} ± {d.std():.4f} ({int((d>0).sum())}/5)")
+    d = piv[b_] - piv[a_]; print(f"  반복 {b_} - {a_}: {d.mean():+.4f} ± {d.std():.4f} ({int((d>0).sum())}/5)")
 for t in ["1", "2", "3"]:
     pv = rs.set_index(["split", "cond"])[f"r@fpr10_t{t}"].unstack(); print(f"유형{t}", pv.mean().round(2).to_dict())
 print(B[B.metric.isin(["pr_auc", "r@fpr10_all"])].to_string(index=False, float_format=lambda v: f"{v:+.3f}"))

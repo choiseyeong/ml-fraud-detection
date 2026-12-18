@@ -1,7 +1,9 @@
 import sys, numpy as np, pandas as pd, matplotlib
 matplotlib.use("Agg"); import matplotlib.pyplot as plt
-OUT = sys.argv[1]
-plt.rcParams.update({"font.family": "AppleGothic", "axes.unicode_minus": False, "axes.spines.top": False, "axes.spines.right": False,
+from common import out_dir, set_korean_font
+OUT = out_dir(sys.argv)
+set_korean_font()
+plt.rcParams.update({"axes.spines.top": False, "axes.spines.right": False,
                      "figure.facecolor": "#fcfcfb", "axes.facecolor": "#fcfcfb", "axes.grid": True, "axes.axisbelow": True, "grid.color": "#e4e3df"})
 PAL = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4"]
 R = pd.read_csv(f"{OUT}/supp_variance_transfer.csv")

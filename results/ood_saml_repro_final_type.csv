@@ -1,0 +1,81 @@
+﻿model,cond,fpr,type,n,recall
+LGBM,all10,recall@fpr10%,1 패턴변화,16,0.5625
+LGBM,all10,recall@fpr10%,2 신규수신처,36,0.19444444444444445
+LGBM,all10,recall@fpr10%,3 분할,118,0.6949152542372882
+LGBM,all10,recall@fpr10%,5 입금후인출,80,0.9
+LGBM,all10,recall@fpr10%,기타,138,0.3115942028985507
+LGBM,all10,recall@fpr1%,1 패턴변화,16,0.0625
+LGBM,all10,recall@fpr1%,2 신규수신처,36,0.05555555555555555
+LGBM,all10,recall@fpr1%,3 분할,118,0.2966101694915254
+LGBM,all10,recall@fpr1%,5 입금후인출,80,0.4125
+LGBM,all10,recall@fpr1%,기타,138,0.050724637681159424
+LGBM,base,recall@fpr10%,1 패턴변화,16,0.875
+LGBM,base,recall@fpr10%,2 신규수신처,36,0.4166666666666667
+LGBM,base,recall@fpr10%,3 분할,118,0.3983050847457627
+LGBM,base,recall@fpr10%,5 입금후인출,80,0.275
+LGBM,base,recall@fpr10%,기타,138,0.3115942028985507
+LGBM,base,recall@fpr1%,1 패턴변화,16,0.125
+LGBM,base,recall@fpr1%,2 신규수신처,36,0.05555555555555555
+LGBM,base,recall@fpr1%,3 분할,118,0.07627118644067797
+LGBM,base,recall@fpr1%,5 입금후인출,80,0.025
+LGBM,base,recall@fpr1%,기타,138,0.007246376811594203
+LGBM,hist8,recall@fpr10%,1 패턴변화,16,1.0
+LGBM,hist8,recall@fpr10%,2 신규수신처,36,1.0
+LGBM,hist8,recall@fpr10%,3 분할,118,0.9152542372881356
+LGBM,hist8,recall@fpr10%,5 입금후인출,80,0.9125
+LGBM,hist8,recall@fpr10%,기타,138,0.9927536231884058
+LGBM,hist8,recall@fpr1%,1 패턴변화,16,0.9375
+LGBM,hist8,recall@fpr1%,2 신규수신처,36,0.9166666666666666
+LGBM,hist8,recall@fpr1%,3 분할,118,0.847457627118644
+LGBM,hist8,recall@fpr1%,5 입금후인출,80,0.775
+LGBM,hist8,recall@fpr1%,기타,138,0.9420289855072463
+LGBM,histF,recall@fpr10%,1 패턴변화,16,0.9375
+LGBM,histF,recall@fpr10%,2 신규수신처,36,0.6944444444444444
+LGBM,histF,recall@fpr10%,3 분할,118,0.8135593220338984
+LGBM,histF,recall@fpr10%,5 입금후인출,80,0.7
+LGBM,histF,recall@fpr10%,기타,138,0.7898550724637681
+LGBM,histF,recall@fpr1%,1 패턴변화,16,0.6875
+LGBM,histF,recall@fpr1%,2 신규수신처,36,0.19444444444444445
+LGBM,histF,recall@fpr1%,3 분할,118,0.5084745762711864
+LGBM,histF,recall@fpr1%,5 입금후인출,80,0.4875
+LGBM,histF,recall@fpr1%,기타,138,0.42028985507246375
+RF,all10,recall@fpr10%,1 패턴변화,16,0.5
+RF,all10,recall@fpr10%,2 신규수신처,36,0.3055555555555556
+RF,all10,recall@fpr10%,3 분할,118,0.559322033898305
+RF,all10,recall@fpr10%,5 입금후인출,80,0.5625
+RF,all10,recall@fpr10%,기타,138,0.2391304347826087
+RF,all10,recall@fpr1%,1 패턴변화,16,0.125
+RF,all10,recall@fpr1%,2 신규수신처,36,0.027777777777777776
+RF,all10,recall@fpr1%,3 분할,118,0.16101694915254236
+RF,all10,recall@fpr1%,5 입금후인출,80,0.375
+RF,all10,recall@fpr1%,기타,138,0.021739130434782608
+RF,base,recall@fpr10%,1 패턴변화,16,0.4375
+RF,base,recall@fpr10%,2 신규수신처,36,0.19444444444444445
+RF,base,recall@fpr10%,3 분할,118,0.23728813559322035
+RF,base,recall@fpr10%,5 입금후인출,80,0.225
+RF,base,recall@fpr10%,기타,138,0.10144927536231885
+RF,base,recall@fpr1%,1 패턴변화,16,0.125
+RF,base,recall@fpr1%,2 신규수신처,36,0.0
+RF,base,recall@fpr1%,3 분할,118,0.03389830508474576
+RF,base,recall@fpr1%,5 입금후인출,80,0.0125
+RF,base,recall@fpr1%,기타,138,0.028985507246376812
+RF,hist8,recall@fpr10%,1 패턴변화,16,1.0
+RF,hist8,recall@fpr10%,2 신규수신처,36,1.0
+RF,hist8,recall@fpr10%,3 분할,118,0.8898305084745762
+RF,hist8,recall@fpr10%,5 입금후인출,80,0.8375
+RF,hist8,recall@fpr10%,기타,138,0.9782608695652174
+RF,hist8,recall@fpr1%,1 패턴변화,16,0.9375
+RF,hist8,recall@fpr1%,2 신규수신처,36,0.5833333333333334
+RF,hist8,recall@fpr1%,3 분할,118,0.6271186440677966
+RF,hist8,recall@fpr1%,5 입금후인출,80,0.6
+RF,hist8,recall@fpr1%,기타,138,0.6666666666666666
+RF,histF,recall@fpr10%,1 패턴변화,16,0.875
+RF,histF,recall@fpr10%,2 신규수신처,36,0.6388888888888888
+RF,histF,recall@fpr10%,3 분할,118,0.7966101694915254
+RF,histF,recall@fpr10%,5 입금후인출,80,0.6625
+RF,histF,recall@fpr10%,기타,138,0.7463768115942029
+RF,histF,recall@fpr1%,1 패턴변화,16,0.375
+RF,histF,recall@fpr1%,2 신규수신처,36,0.1111111111111111
+RF,histF,recall@fpr1%,3 분할,118,0.3644067796610169
+RF,histF,recall@fpr1%,5 입금후인출,80,0.4
+RF,histF,recall@fpr1%,기타,138,0.18840579710144928

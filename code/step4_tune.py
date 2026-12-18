@@ -1,4 +1,4 @@
-"""이체 고액 구간 하이퍼파라미터 튜닝 — 팀 공통 코드 (작성: B)
+"""이체 고액 구간 하이퍼파라미터 튜닝 - 팀 공통 코드 (작성: B)
 
 4개 조합을 이 파일 하나로, 옵션만 바꿔서 돌린다. 같은 쌍(base ↔ hist8)은 같은 사람이 같은 컴퓨터에서 돌린다.
 
@@ -26,7 +26,7 @@
   최종 평가  : 고른 설정으로 train 고액 구간 전체 재학습 → dev 고액 구간에서 한 번
   보고 지표  : PR-AUC(이상거래 비율 함께), ROC-AUC, 오탐률 10%·1% 재현율, 유형별 재현율(오탐률 10%·1%)
 
-모델별 고정 설정 (튜닝하지 않음) — A의 common.get_tuning_lgbm() / get_tuning_rf()
+모델별 고정 설정 (튜닝하지 않음) - A의 common.get_tuning_lgbm() / get_tuning_rf()
   LGBM : max_delta_step=1, 불균형 처리 없음, random_state=42, n_jobs=-1
          + 이 파일에서 추가: deterministic=True, force_col_wise=True (같은 컴퓨터에서 결과가 매번 같게)
          + subsample_freq=1 (LightGBM은 이 값이 0이면 subsample을 무시해서, 탐색 범위의 subsample이 실제로 쓰이게 함)
@@ -38,7 +38,7 @@ hist8 피처 준비
   processed/transfer_snd_features.parquet(C의 기존 이력 9개)에서 6개를 쓰고,
   C의 새 피처 2개(snd_hour_dev, snd_count_ratio_7d_30d)는
     (1) 위 parquet에 이미 들어 있으면 그대로 쓰고
-    (2) 없으면 --extra-features 파일(기본 processed/transfer_snd_extra.parquet)에서 읽는다.
+    (2) 없으면 --extra-features 파일(기본 processed/transfer_sndv2_features.parquet)에서 읽는다.
   extra 파일 조건: transfer_raw.parquet과 행 수·index가 같고, 두 열이 들어 있을 것
 
 실행 (code 폴더에서, 팀 venv)
@@ -146,7 +146,7 @@ def load_hist(exp, extra_path) -> tuple[np.ndarray, np.ndarray, list[str]]:
         if not extra_path.exists():
             raise FileNotFoundError(
                 f"hist8에 필요한 C의 새 피처 {need}가 {KIND}_snd_features.parquet에 없고 "
-                f"{extra_path}도 없습니다. C에게 파일을 받아 processed/에 넣거나 --extra-features로 경로를 주세요.")
+                f"{extra_path}도 없습니다. 먼저 python step3_feature_cache.py --names snd sndv2 를 실행하세요.")
         extra = pd.read_parquet(extra_path)
         raw_index = pd.read_parquet(PROCESSED_DIR / f"{KIND}_raw.parquet", columns=["이상거래여부"]).index
         if len(extra) != len(raw_index) or not extra.index.equals(raw_index):
@@ -168,7 +168,7 @@ def load_hist(exp, extra_path) -> tuple[np.ndarray, np.ndarray, list[str]]:
 
 def prepare(split: str, cond: str, model: str, sample_frac: float | None, extra_path):
     from step1_shortcut import Step1, stratified_subsample
-    args = SimpleNamespace(split=split, stages=["m6"], seeds=[SEED], balanced=False,
+    args = SimpleNamespace(split=split, stages=["m5"], seeds=[SEED], balanced=False,
                            sample_frac=sample_frac, easy=EASY, models=["LGBM"], topk=6,
                            ablation_model="LGBM", easy_single_ap=0.5, easy_drop=0.01)
     exp = Step1(KIND, args)
@@ -280,7 +280,7 @@ def parse_args():
     p.add_argument("--check", action="store_true",
                    help="튜닝 없이 기본 설정 1회 → dev 점수 출력 + 거래별 예측만 _check_dev_pred.csv로 저장")
     p.add_argument("--sample-frac", type=float, default=None, help="코드 확인용 축소 실행")
-    p.add_argument("--extra-features", default=str(PROCESSED_DIR / f"{KIND}_snd_extra.parquet"),
+    p.add_argument("--extra-features", default=str(PROCESSED_DIR / f"{KIND}_sndv2_features.parquet"),
                    help="C의 새 피처 2개가 든 parquet (기존 이력 파일에 없을 때만 사용)")
     return p.parse_args()
 

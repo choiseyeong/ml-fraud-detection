@@ -34,7 +34,7 @@ def main():
     a = p.parse_args()
 
     from step1_shortcut import Step1
-    args = SimpleNamespace(split="customer_time", stages=["m6"], seeds=[th.SEED], balanced=False,
+    args = SimpleNamespace(split="customer_time", stages=["m5"], seeds=[th.SEED], balanced=False,
                            sample_frac=None, easy=th.EASY, models=["LGBM"], topk=6,
                            ablation_model="LGBM", easy_single_ap=0.5, easy_drop=0.01)
     exp = Step1("transfer", args)
@@ -51,7 +51,7 @@ def main():
     types_dv = df["type"].to_numpy(dtype=object)[dv][hi_dv]
 
     if a.hist8:
-        Htr, Hdv, names = th.load_hist(exp, Path(PROCESSED_DIR / "transfer_snd_extra.parquet"))
+        Htr, Hdv, names = th.load_hist(exp, Path(PROCESSED_DIR / "transfer_sndv2_features.parquet"))
         full = list(th.HIST8)
     else:
         names = list(exp.hist_names)
